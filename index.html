@@ -7,6 +7,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
 <style>
   :root{
     --bg:#0A1310; --panel:#101B18; --panel-2:#15211D; --line:#20302A; --text:#E7F0EB; --muted:#7C948C;
@@ -276,6 +277,18 @@
   .msg b{color:var(--teal);}
   .msg .msg-meta{display:block; font-family:var(--mono); font-size:9.5px; color:var(--muted); margin-top:6px;}
   .chart-grid{display:grid; grid-template-columns:1fr 1fr; gap:20px;}
+  .tat-filters{display:flex; flex-direction:column; gap:14px; margin-top:18px; padding:16px 18px; background:var(--panel-2); border:1px solid var(--line); border-radius:12px;}
+  .tat-filter-block{display:flex; align-items:center; gap:14px; flex-wrap:wrap;}
+  .tat-filter-label{font-family:var(--mono); font-size:11.5px; color:var(--text); min-width:128px; display:flex; flex-direction:column; gap:2px;}
+  .tat-filter-label small{font-size:9.5px; color:var(--muted);}
+  .preset-row{display:flex; gap:8px; flex-wrap:wrap;}
+  .date-chip{font-family:var(--mono); font-size:11px; background:var(--panel); border:1px solid var(--line); color:var(--muted); padding:7px 13px; border-radius:20px; cursor:pointer; transition:.15s all;}
+  .date-chip:hover{border-color:var(--teal); color:var(--teal);}
+  .date-chip.active{background:rgba(79,216,196,.14); border-color:var(--teal); color:var(--teal);}
+  .date-range{display:flex; align-items:center; gap:8px; font-family:var(--mono); font-size:11px; color:var(--muted);}
+  .date-range input[type=date]{background:var(--panel); border:1px solid var(--line); color:var(--text); border-radius:8px; padding:8px 10px; font-family:var(--mono); font-size:11.5px; color-scheme:dark;}
+  [data-theme="light"] .date-range input[type=date]{color-scheme:light;}
+  .refine-row{display:flex; gap:14px; flex-wrap:wrap;}
   @media(max-width:1100px){ .chart-grid{grid-template-columns:1fr;} }
   .chip-row{display:flex; flex-wrap:wrap; gap:8px; padding:14px 24px; border-top:1px solid var(--line); background:var(--panel-2);}
   .chip{font-family:var(--mono); font-size:11px; background:var(--panel); border:1px solid var(--line); color:var(--muted); padding:8px 13px; border-radius:20px; cursor:pointer; transition:.15s all;}
@@ -541,26 +554,47 @@
             </div>
           </div>
 
-          <div class="toolbar-row" style="margin-top:18px;">
-            <label class="field-label">View
-              <select id="tatView" class="select-field">
-                <option value="monthly" selected>Monthly</option>
-                <option value="quarterly">Quarterly</option>
-                <option value="yearly">Yearly</option>
-              </select>
-            </label>
-            <label class="field-label">Year <select id="tatYear" class="select-field"><option value="">All Years</option></select></label>
-            <label class="field-label">Month
-              <select id="tatMonth" class="select-field">
-                <option value="">All Months</option>
-                <option value="0">January</option><option value="1">February</option><option value="2">March</option>
-                <option value="3">April</option><option value="4">May</option><option value="5">June</option>
-                <option value="6">July</option><option value="7">August</option><option value="8">September</option>
-                <option value="9">October</option><option value="10">November</option><option value="11">December</option>
-              </select>
-            </label>
-            <label class="field-label">City <select id="tatCity" class="select-field"><option value="">All Cities</option></select></label>
+          <div class="tat-filters">
+            <div class="tat-filter-block">
+              <span class="tat-filter-label">📅 Select dates<small>by resolved date</small></span>
+              <div class="preset-row" id="tatPresets">
+                <button type="button" class="date-chip" data-preset="today">Today</button>
+                <button type="button" class="date-chip" data-preset="last7">Last 7 Days</button>
+                <button type="button" class="date-chip" data-preset="last30">Last 30 Days</button>
+                <button type="button" class="date-chip" data-preset="thismonth">This Month</button>
+                <button type="button" class="date-chip" data-preset="lastmonth">Last Month</button>
+                <button type="button" class="date-chip" data-preset="thisyear">This Year</button>
+                <button type="button" class="date-chip" data-preset="all">All Dates</button>
+              </div>
+              <div class="date-range">
+                <input type="date" id="tatFrom" aria-label="From date"> <span>to</span> <input type="date" id="tatTo" aria-label="To date">
+              </div>
+            </div>
+            <div class="tat-filter-block">
+              <span class="tat-filter-label">⚙️ Refine<small>optional</small></span>
+              <div class="refine-row">
+                <label class="field-label">View
+                  <select id="tatView" class="select-field">
+                    <option value="monthly" selected>Monthly</option>
+                    <option value="quarterly">Quarterly</option>
+                    <option value="yearly">Yearly</option>
+                  </select>
+                </label>
+                <label class="field-label">Year <select id="tatYear" class="select-field"><option value="">All Years</option></select></label>
+                <label class="field-label">Month
+                  <select id="tatMonth" class="select-field">
+                    <option value="">All Months</option>
+                    <option value="0">January</option><option value="1">February</option><option value="2">March</option>
+                    <option value="3">April</option><option value="4">May</option><option value="5">June</option>
+                    <option value="6">July</option><option value="7">August</option><option value="8">September</option>
+                    <option value="9">October</option><option value="10">November</option><option value="11">December</option>
+                  </select>
+                </label>
+                <label class="field-label">City <select id="tatCity" class="select-field"><option value="">All Cities</option></select></label>
+              </div>
+            </div>
           </div>
+          <p class="muted-note" id="tatFilterSummary" style="margin-top:12px; color:var(--teal);"></p>
           <p class="muted-note" id="tatNote" style="margin-top:12px;"></p>
 
           <div class="topstats" style="margin:18px 0;">
@@ -1711,7 +1745,7 @@ function buildTatRecords(){
     if(seen.has(dupKey)){ out.duplicates++; return; }
     seen.add(dupKey);
     const city = reportCols.city_name ? (String(row[reportCols.city_name] || "").trim() || "Unknown") : "Unknown";
-    out.records.push({ city, y: rd.getFullYear(), m: rd.getMonth(), q: Math.floor(rd.getMonth() / 3) + 1, ms, within: ms <= TAT_LIMIT_MS });
+    out.records.push({ city, t: rd.getTime(), y: rd.getFullYear(), m: rd.getMonth(), q: Math.floor(rd.getMonth() / 3) + 1, ms, within: ms <= TAT_LIMIT_MS });
   });
   return out;
 }
@@ -1771,7 +1805,24 @@ function renderTatReport(){
   if(monthSel.disabled) monthSel.value = "";
   const fy = yearSel.value, fm = monthSel.value, fc = citySel.value;
 
-  const periodOk = r => (!fy || String(r.y) === fy) && (fm === "" || String(r.m) === fm);
+  const fromEl = document.getElementById("tatFrom"), toEl = document.getElementById("tatTo");
+  let fromT = fromEl.value ? new Date(fromEl.value + "T00:00:00").getTime() : null;
+  let toT = toEl.value ? new Date(toEl.value + "T23:59:59.999").getTime() : null;
+  let swapped = false;
+  if(fromT !== null && toT !== null && fromT > toT){
+    fromT = new Date(toEl.value + "T00:00:00").getTime();
+    toT = new Date(fromEl.value + "T23:59:59.999").getTime();
+    swapped = true;
+  }
+  const periodOk = r => (!fy || String(r.y) === fy) && (fm === "" || String(r.m) === fm)
+    && (fromT === null || r.t >= fromT) && (toT === null || r.t <= toT);
+  // highlight the quick-date button that matches the chosen dates
+  document.querySelectorAll("#tatPresets .date-chip").forEach(btn => {
+    const pr = tatPresetRange(btn.dataset.preset);
+    btn.classList.toggle("active", pr[0] === fromEl.value && pr[1] === toEl.value);
+  });
+  const rangeText = (fromT === null && toT === null) ? "All dates"
+    : `${fromT !== null ? tatFmtDate(new Date(fromT)) : "Earliest"} to ${toT !== null ? tatFmtDate(new Date(toT)) : "Latest"}`;
   const recs = base.records.filter(r => periodOk(r) && (!fc || r.city === fc));
   const cityRecs = base.records.filter(periodOk);
 
@@ -1901,27 +1952,53 @@ function renderTatReport(){
     cmpBody.innerHTML = rows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td></tr>`).join("");
   }
 
-  // ---- keep data ready for export ----
-  const filterText = `View: ${viewNames[view]} | Year: ${fy || "All"} | Month: ${fm === "" ? "All" : MONTH_NAMES[+fm]} | City: ${fc || "All Cities"}`;
+  // ---- active filter line + data for export ----
+  const viewTitle = { monthly: "Monthly", quarterly: "Quarterly", yearly: "Yearly" }[view];
+  const monthText = fm === "" ? "All Months" : MONTH_NAMES[+fm];
+  document.getElementById("tatFilterSummary").textContent =
+    `Showing: ${viewTitle} view · Resolved ${rangeText}` + (fy ? ` · ${fy}` : "") + (fm !== "" ? ` · ${monthText}` : "") + ` · ${fc || "All Cities"}` +
+    (swapped ? "  (From date was after To date, so they were swapped)" : "");
+
   tatExportData = {
-    filterText,
-    summary: [
-      ["Filters", filterText],
-      ["Total Resolved", total], ["Resolved Within 4 Hours", within], ["Resolved More Than 4 Hours", more],
-      ["Within 4 Hours %", +tatPct(within, total).toFixed(1)],
-      ["Skipped - unresolved", base.unresolved], ["Skipped - missing/unreadable dates", base.invalid],
-      ["Skipped - resolve before complaint", base.negative], ["Duplicates ignored", base.duplicates]
-    ],
+    title: "EV Charger Complaint Resolution — TAT Report",
+    subtitle: "4-Hour Resolution Target",
+    generated: fmtNow(),
+    viewName: viewTitle,
+    filters: [["Report View", viewTitle], ["Resolved Between", rangeText], ["Year", fy || "All Years"], ["Month", monthText], ["City", fc || "All Cities"]],
+    kpi: { total, within, more, pct: tatPct(within, total) },
+    periodTitle: viewTitle + " TAT Performance",
     periodHeader: [viewNames[view], "Total Resolved Tickets", "Resolved Within 4 Hours", "Resolved More Than 4 Hours", "Within 4 Hours %", "More Than 4 Hours %"],
     periodRows: groups.map(g => [g.label, g.total, g.within, g.more, +tatPct(g.within, g.total).toFixed(1), +tatPct(g.more, g.total).toFixed(1)])
-      .concat([["Total", total, within, more, +tatPct(within, total).toFixed(1), +tatPct(more, total).toFixed(1)]]),
+      .concat(groups.length ? [["Total", total, within, more, +tatPct(within, total).toFixed(1), +tatPct(more, total).toFixed(1)]] : []),
     cityHeader: ["City", "Total Resolved", "Within 4 Hours", "More Than 4 Hours", "Within 4 Hours %"],
-    cityRows: cityRows.map(c => [c.city, c.total, c.within, c.more, +tatPct(c.within, c.total).toFixed(1)])
+    cityRows: cityRows.map(c => [c.city, c.total, c.within, c.more, +tatPct(c.within, c.total).toFixed(1)]),
+    notes: [
+      ["Valid resolved tickets in sheet", base.records.length],
+      ["Skipped: unresolved tickets", base.unresolved],
+      ["Skipped: missing or unreadable dates", base.invalid],
+      ["Skipped: resolved before complaint time", base.negative],
+      ["Duplicates ignored", base.duplicates]
+    ]
   };
 }
 
+function tatFmtDate(d){ return String(d.getDate()).padStart(2, "0") + "-" + MONTH_NAMES[d.getMonth()].slice(0, 3) + "-" + d.getFullYear(); }
+function tatIso(d){ return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+function tatPresetRange(name){
+  const t = new Date(); t.setHours(0, 0, 0, 0);
+  const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+  switch(name){
+    case "today": return [tatIso(t), tatIso(t)];
+    case "last7": return [tatIso(addDays(t, -6)), tatIso(t)];
+    case "last30": return [tatIso(addDays(t, -29)), tatIso(t)];
+    case "thismonth": return [tatIso(new Date(t.getFullYear(), t.getMonth(), 1)), tatIso(new Date(t.getFullYear(), t.getMonth() + 1, 0))];
+    case "lastmonth": return [tatIso(new Date(t.getFullYear(), t.getMonth() - 1, 1)), tatIso(new Date(t.getFullYear(), t.getMonth(), 0))];
+    case "thisyear": return [tatIso(new Date(t.getFullYear(), 0, 1)), tatIso(new Date(t.getFullYear(), 11, 31))];
+    default: return ["", ""];
+  }
+}
+
 // ---- exports ----
-function tatCsvEscape(v){ return '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"'; }
 function tatDownload(blob, filename){
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -1929,40 +2006,223 @@ function tatDownload(blob, filename){
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 function tatStamp(){ const d = new Date(); return d.getFullYear() + String(d.getMonth()+1).padStart(2,"0") + String(d.getDate()).padStart(2,"0"); }
+function tatFileName(d, ext){ return `TAT_Report_${d.viewName}_${tatStamp()}.${ext}`; }
+
+// ---------- CSV: clean, sectioned report (plain text only — CSV cannot hold colours) ----------
+function tatCsvCell(v){
+  const s = String(v == null ? "" : v);
+  return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+function tatCsvLine(arr){ return arr.map(tatCsvCell).join(","); }
+function tatBuildCsv(d){
+  const pct = n => n.toFixed(1) + "%";
+  const L = [];
+  L.push(tatCsvLine([d.title]));
+  L.push(tatCsvLine([d.subtitle]));
+  L.push(tatCsvLine(["Generated on", d.generated]));
+  L.push("");
+  L.push(tatCsvLine(["REPORT FILTERS"]));
+  d.filters.forEach(f => L.push(tatCsvLine(f)));
+  L.push("");
+  L.push(tatCsvLine(["SUMMARY"]));
+  L.push(tatCsvLine(["Total Resolved Tickets", d.kpi.total]));
+  L.push(tatCsvLine(["Resolved Within 4 Hours", d.kpi.within]));
+  L.push(tatCsvLine(["Resolved More Than 4 Hours", d.kpi.more]));
+  L.push(tatCsvLine(["Within 4 Hours %", pct(d.kpi.pct)]));
+  L.push("");
+  L.push(tatCsvLine([d.periodTitle.toUpperCase()]));
+  L.push(tatCsvLine(d.periodHeader));
+  d.periodRows.forEach(r => L.push(tatCsvLine([r[0], r[1], r[2], r[3], pct(r[4]), pct(r[5])])));
+  L.push("");
+  L.push(tatCsvLine(["CITY-WISE TAT PERFORMANCE"]));
+  L.push(tatCsvLine(d.cityHeader));
+  d.cityRows.forEach(r => L.push(tatCsvLine([r[0], r[1], r[2], r[3], pct(r[4])])));
+  L.push("");
+  L.push(tatCsvLine(["DATA NOTES"]));
+  d.notes.forEach(n => L.push(tatCsvLine(n)));
+  L.push(tatCsvLine(["TAT = Complaint Resolve Date & Time minus Complaint Date & Time. Exactly 4 hours counts as within 4 hours."]));
+  return "\ufeff" + L.join("\r\n");
+}
+
+// ---------- Excel: formatted, print-ready report (needs ExcelJS; falls back to a plain workbook) ----------
+async function tatBuildStyledWorkbook(d){
+  const wb = new ExcelJS.Workbook();
+  wb.creator = "EV Charger Auto-Resolver";
+  wb.created = new Date();
+  const ws = wb.addWorksheet("TAT Report", {
+    views: [{ showGridLines: false }],
+    pageSetup: { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9,
+      margins: { left: .5, right: .5, top: .6, bottom: .6, header: .3, footer: .3 } }
+  });
+  ws.columns = [{ width: 30 }, { width: 22 }, { width: 24 }, { width: 26 }, { width: 20 }, { width: 20 }];
+  const C = { navy: "FF0E3B43", head: "FF1F5F6B", zebra: "FFF2F7F5", total: "FFDCEBE6", line: "FFD0DAD6",
+              grey: "FF5F7570", green: "FF1B9E64", amber: "FFC9820A", red: "FFC0392B", ink: "FF16231D", soft: "FFEAF3F0" };
+  const thin = { style: "thin", color: { argb: C.line } };
+  const box = { top: thin, left: thin, bottom: thin, right: thin };
+  const solid = argb => ({ type: "pattern", pattern: "solid", fgColor: { argb } });
+  const scoreColor = v => v >= 75 ? C.green : v >= 50 ? C.amber : C.red;
+  let r = 1;
+  const merge = (row, a, b) => ws.mergeCells(row, a, row, b);
+
+  // title banner
+  merge(r, 1, 6);
+  let c = ws.getCell(r, 1);
+  c.value = d.title;
+  c.font = { name: "Calibri", size: 18, bold: true, color: { argb: "FFFFFFFF" } };
+  c.fill = solid(C.navy);
+  c.alignment = { vertical: "middle", horizontal: "left", indent: 1 };
+  ws.getRow(r).height = 38; r++;
+
+  merge(r, 1, 6);
+  c = ws.getCell(r, 1);
+  c.value = `${d.subtitle}   ·   Generated ${d.generated}`;
+  c.font = { name: "Calibri", size: 10, italic: true, color: { argb: C.grey } };
+  c.fill = solid(C.soft);
+  c.alignment = { vertical: "middle", horizontal: "left", indent: 1 };
+  ws.getRow(r).height = 20; r++;
+
+  merge(r, 1, 6);
+  c = ws.getCell(r, 1);
+  c.value = d.filters.map(f => `${f[0]}: ${f[1]}`).join("     |     ");
+  c.font = { name: "Calibri", size: 10, color: { argb: C.ink } };
+  c.alignment = { vertical: "middle", horizontal: "left", wrapText: true, indent: 1 };
+  ws.getRow(r).height = 34; r += 2;
+
+  const section = text => {
+    merge(r, 1, 6);
+    for(let i = 1; i <= 6; i++) ws.getCell(r, i).border = { bottom: { style: "medium", color: { argb: C.head } } };
+    const cell = ws.getCell(r, 1);
+    cell.value = text;
+    cell.font = { name: "Calibri", size: 12, bold: true, color: { argb: C.head } };
+    cell.alignment = { vertical: "middle", horizontal: "left" };
+    ws.getRow(r).height = 22; r++;
+  };
+
+  // KPI band
+  section("SUMMARY");
+  const kpis = [
+    ["Total Resolved", d.kpi.total, "FFE3F0FB", false],
+    ["Within 4 Hours", d.kpi.within, "FFDFF5EA", false],
+    ["More Than 4 Hours", d.kpi.more, "FFFCEFD6", false],
+    ["Within 4 Hours %", d.kpi.pct / 100, "FFEDE3F7", true]
+  ];
+  kpis.forEach((k, i) => {
+    const lab = ws.getCell(r, i + 1), val = ws.getCell(r + 1, i + 1);
+    lab.value = k[0];
+    lab.font = { name: "Calibri", size: 10, bold: true, color: { argb: C.grey } };
+    val.value = k[1];
+    if(k[3]) val.numFmt = "0.0%";
+    val.font = { name: "Calibri", size: 20, bold: true, color: { argb: C.ink } };
+    [lab, val].forEach(x => { x.fill = solid(k[2]); x.alignment = { vertical: "middle", horizontal: "center" }; x.border = box; });
+  });
+  ws.getRow(r).height = 22; ws.getRow(r + 1).height = 38; r += 3;
+
+  const table = (header, rows, opts) => {
+    header.forEach((h, i) => {
+      const cell = ws.getCell(r, i + 1);
+      cell.value = h;
+      cell.font = { name: "Calibri", size: 10, bold: true, color: { argb: "FFFFFFFF" } };
+      cell.fill = solid(C.head);
+      cell.alignment = { vertical: "middle", horizontal: "center", wrapText: true };
+      cell.border = box;
+    });
+    ws.getRow(r).height = 32; r++;
+    if(!rows.length){
+      merge(r, 1, header.length);
+      const cell = ws.getCell(r, 1);
+      cell.value = "No resolved tickets match these filters.";
+      cell.font = { name: "Calibri", size: 11, italic: true, color: { argb: C.grey } };
+      cell.alignment = { horizontal: "center" };
+      r++; return;
+    }
+    rows.forEach((row, idx) => {
+      const isTotal = opts.totalLast && idx === rows.length - 1;
+      row.forEach((v, i) => {
+        const cell = ws.getCell(r, i + 1);
+        const isPct = opts.pctCols.includes(i);
+        cell.value = isPct ? v / 100 : v;
+        if(isPct) cell.numFmt = "0.0%";
+        const isScore = i === opts.scoreCol;
+        cell.font = { name: "Calibri", size: 11, bold: isTotal || isScore, color: { argb: isScore ? scoreColor(v) : C.ink } };
+        cell.alignment = { vertical: "middle", horizontal: i === 0 ? "left" : "center", indent: i === 0 ? 1 : 0 };
+        cell.border = isTotal ? { top: { style: "medium", color: { argb: C.head } }, left: thin, right: thin, bottom: thin } : box;
+        cell.fill = solid(isTotal ? C.total : (idx % 2 ? C.zebra : "FFFFFFFF"));
+      });
+      ws.getRow(r).height = 20; r++;
+    });
+  };
+
+  section(d.periodTitle.toUpperCase());
+  table(d.periodHeader, d.periodRows, { pctCols: [4, 5], scoreCol: 4, totalLast: true });
+  r++;
+  section("CITY-WISE TAT PERFORMANCE");
+  table(d.cityHeader, d.cityRows, { pctCols: [4], scoreCol: 4, totalLast: false });
+  r++;
+  section("DATA NOTES");
+  d.notes.forEach(n => {
+    const a = ws.getCell(r, 1), b = ws.getCell(r, 2);
+    a.value = n[0]; a.font = { name: "Calibri", size: 10, bold: true, color: { argb: C.ink } };
+    b.value = n[1]; b.font = { name: "Calibri", size: 10, color: { argb: C.ink } };
+    b.alignment = { horizontal: "left" };
+    r++;
+  });
+  r++;
+  merge(r, 1, 6);
+  c = ws.getCell(r, 1);
+  c.value = "TAT = Complaint Resolve Date & Time − Complaint Date & Time. Exactly 4 hours counts as within 4 hours. Green ≥ 75%, amber 50–75%, red < 50%.";
+  c.font = { name: "Calibri", size: 9, italic: true, color: { argb: C.grey } };
+  return wb.xlsx.writeBuffer();
+}
+
+function tatBuildFallbackWorkbook(d){
+  const wb = XLSX.utils.book_new();
+  const summary = [[d.title], [d.subtitle], ["Generated", d.generated], []]
+    .concat(d.filters)
+    .concat([[], ["Total Resolved", d.kpi.total], ["Within 4 Hours", d.kpi.within], ["More Than 4 Hours", d.kpi.more], ["Within 4 Hours %", +d.kpi.pct.toFixed(1)], []])
+    .concat(d.notes);
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(summary), "Summary");
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([d.periodHeader].concat(d.periodRows)), "TAT by Period");
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([d.cityHeader].concat(d.cityRows)), "City-wise");
+  return wb;
+}
 
 const tatCsvBtn = document.getElementById("tatCsvBtn");
 if(tatCsvBtn) tatCsvBtn.addEventListener("click", () => {
   if(!tatExportData){ alert("Load your Main Tracker sheet first."); return; }
-  const d = tatExportData;
-  const lines = [];
-  d.summary.forEach(r => lines.push(r.map(tatCsvEscape).join(",")));
-  lines.push("");
-  lines.push(d.periodHeader.map(tatCsvEscape).join(","));
-  d.periodRows.forEach(r => lines.push(r.map(tatCsvEscape).join(",")));
-  lines.push("");
-  lines.push(d.cityHeader.map(tatCsvEscape).join(","));
-  d.cityRows.forEach(r => lines.push(r.map(tatCsvEscape).join(",")));
-  tatDownload(new Blob(["\ufeff" + lines.join("\n")], { type: "text/csv;charset=utf-8" }), `TAT_Report_${tatStamp()}.csv`);
+  tatDownload(new Blob([tatBuildCsv(tatExportData)], { type: "text/csv;charset=utf-8" }), tatFileName(tatExportData, "csv"));
 });
 
 const tatXlsxBtn = document.getElementById("tatXlsxBtn");
-if(tatXlsxBtn) tatXlsxBtn.addEventListener("click", () => {
+if(tatXlsxBtn) tatXlsxBtn.addEventListener("click", async () => {
   if(!tatExportData){ alert("Load your Main Tracker sheet first."); return; }
   const d = tatExportData;
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(d.summary), "Summary");
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([d.periodHeader].concat(d.periodRows)), "TAT by Period");
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([d.cityHeader].concat(d.cityRows)), "City-wise");
-  XLSX.writeFile(wb, `TAT_Report_${tatStamp()}.xlsx`);
+  try{
+    if(typeof ExcelJS !== "undefined"){
+      const buf = await tatBuildStyledWorkbook(d);
+      tatDownload(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), tatFileName(d, "xlsx"));
+    } else {
+      XLSX.writeFile(tatBuildFallbackWorkbook(d), tatFileName(d, "xlsx"));
+    }
+  }catch(err){
+    alert("Excel export failed: " + err.message);
+  }
 });
 
-["tatView","tatYear","tatMonth","tatCity"].forEach(id => {
+["tatView","tatYear","tatMonth","tatCity","tatFrom","tatTo"].forEach(id => {
   const el = document.getElementById(id);
   if(el) el.addEventListener("change", renderTatReport);
 });
 ["tatCmpA","tatCmpB"].forEach(id => {
   const el = document.getElementById(id);
   if(el) el.addEventListener("change", () => { tatCmpTouched = true; renderTatReport(); });
+});
+document.querySelectorAll("#tatPresets .date-chip").forEach(btn => {
+  btn.addEventListener("click", () => {
+    const pr = tatPresetRange(btn.dataset.preset);
+    document.getElementById("tatFrom").value = pr[0];
+    document.getElementById("tatTo").value = pr[1];
+    renderTatReport();
+  });
 });
 const tatRefreshBtn = document.getElementById("tatRefreshBtn");
 if(tatRefreshBtn) tatRefreshBtn.addEventListener("click", () => { loadMasterSheet(); });
