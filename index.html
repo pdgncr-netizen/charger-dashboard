@@ -275,6 +275,8 @@
   .msg.user{align-self:flex-end; background:linear-gradient(100deg, rgba(79,216,196,.18), rgba(95,182,232,.18)); border:1px solid rgba(95,182,232,.3); border-top-right-radius:3px; color:var(--text);}
   .msg b{color:var(--teal);}
   .msg .msg-meta{display:block; font-family:var(--mono); font-size:9.5px; color:var(--muted); margin-top:6px;}
+  .chart-grid{display:grid; grid-template-columns:1fr 1fr; gap:20px;}
+  @media(max-width:1100px){ .chart-grid{grid-template-columns:1fr;} }
   .chip-row{display:flex; flex-wrap:wrap; gap:8px; padding:14px 24px; border-top:1px solid var(--line); background:var(--panel-2);}
   .chip{font-family:var(--mono); font-size:11px; background:var(--panel); border:1px solid var(--line); color:var(--muted); padding:8px 13px; border-radius:20px; cursor:pointer; transition:.15s all;}
   .chip:hover{border-color:var(--teal); color:var(--teal);}
@@ -347,7 +349,7 @@
           <div class="hiw-arrow">→</div>
           <div class="hiw-step s2"><div class="circ">🔎</div><b>2&nbsp; Match in CMS</b><small>By Charger ID &amp; Name</small></div>
           <div class="hiw-arrow">→</div>
-          <div class="hiw-step s3"><div class="circ">⚡</div><b>3&nbsp; Check Availability</b><small>Charger Availability = Available</small></div>
+          <div class="hiw-step s3"><div class="circ">⚡</div><b>3&nbsp; Check Availability</b><small>Availability OK + heartbeat newer than complaint</small></div>
           <div class="hiw-arrow">→</div>
           <div class="hiw-step s4"><div class="circ">✔️</div><b>4&nbsp; Resolve &amp; Close</b><small>Heartbeat time + Remarks</small></div>
         </div>
@@ -525,6 +527,97 @@
             </table>
           </div>
         </div>
+
+        <div class="panel-wide" id="tatSection" style="margin-top:20px;">
+          <div class="toolbar-row" style="justify-content:space-between; align-items:flex-start;">
+            <div style="max-width:620px;">
+              <b style="font-size:15px;">Resolution TAT Report — 4-Hour Target</b>
+              <p class="muted-note" style="margin-top:6px;">TAT = Complaint Resolve Date &amp; Time − Complaint Date &amp; Time, counted in the month the ticket was resolved. Exactly 4 hours counts as "within 4 hours".</p>
+            </div>
+            <div class="toolbar-row">
+              <button class="fetch btn-blue" id="tatRefreshBtn" style="width:auto; margin-top:0;">↻ Refresh from Sheet</button>
+              <button class="fetch btn-violet" id="tatCsvBtn" style="width:auto; margin-top:0;">Export CSV</button>
+              <button class="fetch btn-pink" id="tatXlsxBtn" style="width:auto; margin-top:0;">Export Excel</button>
+            </div>
+          </div>
+
+          <div class="toolbar-row" style="margin-top:18px;">
+            <label class="field-label">View
+              <select id="tatView" class="select-field">
+                <option value="monthly" selected>Monthly</option>
+                <option value="quarterly">Quarterly</option>
+                <option value="yearly">Yearly</option>
+              </select>
+            </label>
+            <label class="field-label">Year <select id="tatYear" class="select-field"><option value="">All Years</option></select></label>
+            <label class="field-label">Month
+              <select id="tatMonth" class="select-field">
+                <option value="">All Months</option>
+                <option value="0">January</option><option value="1">February</option><option value="2">March</option>
+                <option value="3">April</option><option value="4">May</option><option value="5">June</option>
+                <option value="6">July</option><option value="7">August</option><option value="8">September</option>
+                <option value="9">October</option><option value="10">November</option><option value="11">December</option>
+              </select>
+            </label>
+            <label class="field-label">City <select id="tatCity" class="select-field"><option value="">All Cities</option></select></label>
+          </div>
+          <p class="muted-note" id="tatNote" style="margin-top:12px;"></p>
+
+          <div class="topstats" style="margin:18px 0;">
+            <div class="tcard c-blue"><div class="ic">✅</div><div><div class="lbl">Total Resolved</div><div class="num" id="tatKpiTotal">0</div></div></div>
+            <div class="tcard c-green"><div class="ic">⚡</div><div><div class="lbl">Within 4 Hours</div><div class="num" id="tatKpiWithin">0</div></div></div>
+            <div class="tcard c-amber"><div class="ic">🐢</div><div><div class="lbl">More Than 4 Hours</div><div class="num" id="tatKpiMore">0</div></div></div>
+            <div class="tcard c-violet"><div class="ic">🎯</div><div><div class="lbl">Within 4 Hours %</div><div class="num" id="tatKpiPct">0%</div></div></div>
+          </div>
+
+          <b style="font-size:13.5px;" id="tatPeriodTitle">Monthly TAT Performance</b>
+          <div class="log-wrap" style="max-height:360px; margin-top:10px;">
+            <table>
+              <thead><tr><th id="tatPeriodHead">Month</th><th>Total Resolved Tickets</th><th>Resolved Within 4 Hours</th><th>Resolved More Than 4 Hours</th><th>Within 4 Hours %</th><th>More Than 4 Hours %</th></tr></thead>
+              <tbody id="tatPeriodBody"></tbody>
+            </table>
+          </div>
+
+          <div class="chart-grid" style="margin-top:22px;">
+            <div>
+              <b style="font-size:13px;">Within vs More Than 4 Hours</b>
+              <div style="height:270px; margin-top:10px;"><canvas id="tatBarChart"></canvas></div>
+            </div>
+            <div>
+              <b style="font-size:13px;">TAT Performance %</b>
+              <div style="height:270px; margin-top:10px;"><canvas id="tatPctChart"></canvas></div>
+            </div>
+          </div>
+
+          <div style="margin-top:26px;">
+            <b style="font-size:13.5px;">City-wise TAT Performance</b>
+            <p class="muted-note" style="margin-top:4px;">Follows the Year / Month filters above and always shows every city.</p>
+            <div class="chart-grid" style="margin-top:12px; align-items:start;">
+              <div id="tatCityChartWrap" style="height:320px;"><canvas id="tatCityChart"></canvas></div>
+              <div class="log-wrap" style="max-height:420px;">
+                <table>
+                  <thead><tr><th>City</th><th>Total Resolved</th><th>Within 4 Hours</th><th>More Than 4 Hours</th><th>Within 4 Hours %</th></tr></thead>
+                  <tbody id="tatCityBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <div style="margin-top:26px;">
+            <b style="font-size:13.5px;">Compare Two Months</b>
+            <div class="toolbar-row" style="margin-top:10px;">
+              <label class="field-label">Month A <select id="tatCmpA" class="select-field"></select></label>
+              <label class="field-label">Month B <select id="tatCmpB" class="select-field"></select></label>
+              <span class="muted-note">Uses the City filter above.</span>
+            </div>
+            <div class="log-wrap" style="max-height:260px; margin-top:12px;">
+              <table>
+                <thead><tr><th>Metric</th><th id="tatCmpHeadA">Month A</th><th id="tatCmpHeadB">Month B</th><th>Change (B − A)</th></tr></thead>
+                <tbody id="tatCmpBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -549,6 +642,18 @@
           Also treat Charger Availability = <b>Occupied</b> as resolved (in addition to Available)
         </label>
         <p class="muted-note">On by default — chargers that are Occupied (actively in use) count as healthy, same as Available. Turn this off if you only want "Available" to resolve a ticket.</p>
+      </div>
+
+      <div class="panel-wide">
+        <b style="font-size:14px;">Date &amp; Time Reading</b>
+        <div class="toolbar-row" style="margin-top:14px;">
+          <select id="dateOrderSelect" class="select-field">
+            <option value="auto">Auto (recommended)</option>
+            <option value="dmy">Always Day first (DD-MM-YYYY)</option>
+            <option value="mdy">Always Month first (MM-DD-YYYY)</option>
+          </select>
+        </div>
+        <p class="muted-note">Used for heartbeat validation and TAT reports. Dates like 2026-07-11 are always read correctly, and so is any date where the day is above 12. For unclear dates such as 07/04/2026, Auto reads "/" as Month/Day (like your sheet) and "-" or "." as Day-Month.</p>
       </div>
 
       <div class="panel-wide">
@@ -683,10 +788,14 @@ function doPost(e) {
     }
   }
 
-  var updates = payload.updates || []; // [{chargerId, chargerName, resolveDateTime}]
+  var updates = payload.updates || []; // [{chargerId, chargerName, complaintDateTime, resolveDateTime}]
   var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheets()[0];
-  var data = sheet.getDataRange().getValues();
+  var data = sheet.getDataRange().getDisplayValues();
   var headers = data[0];
+
+  function normH(h) {
+    return String(h).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  }
 
   function findCol(aliases) {
     for (var i = 0; i < headers.length; i++) {
@@ -704,6 +813,14 @@ function doPost(e) {
   var resolveCol = findCol(['resolve date', 'resolve time']);
   var remarksCol = findCol(['remarks', 'remark']);
   var attendedCol = findCol(['complaint attended by', 'attended by']);
+
+  var complaintCol = -1;
+  if (payload.complaintColHeader) {
+    var wantedHeader = normH(payload.complaintColHeader);
+    for (var hc = 0; hc < headers.length; hc++) {
+      if (normH(headers[hc]) === wantedHeader) { complaintCol = hc; break; }
+    }
+  }
 
   if (cidCol === -1 || resolveCol === -1 || remarksCol === -1) {
     return ContentService.createTextOutput(JSON.stringify({error: 'Missing required column(s) in sheet header row'}))
@@ -729,8 +846,9 @@ function doPost(e) {
     'rayagada': 'Bismay', 'sagar': 'Ram', 'satara': 'Ram', 'sonepur': 'Bismay'
   };
 
-  function key(id, name) {
-    return String(id).trim().toLowerCase() + '|' + String(name || '').trim().toLowerCase();
+  function key(id, name, ct) {
+    return String(id).trim().toLowerCase() + '|' + String(name || '').trim().toLowerCase() + '|' +
+      String(ct || '').trim().toLowerCase().replace(/\s+/g, ' ');
   }
 
   function isBadAttended(v) {
@@ -764,7 +882,7 @@ function doPost(e) {
 
   var updateMap = {};
   updates.forEach(function (u) {
-    updateMap[key(u.chargerId, u.chargerName)] = u;
+    updateMap[key(u.chargerId, u.chargerName, complaintCol !== -1 ? u.complaintDateTime : '')] = u;
   });
 
   var resolvedCount = 0;
@@ -785,7 +903,7 @@ function doPost(e) {
 
     var alreadyResolved = row[resolveCol] && String(row[resolveCol]).trim() !== '';
     if (alreadyResolved) continue;
-    var k = key(cid, cname);
+    var k = key(cid, cname, complaintCol !== -1 ? row[complaintCol] : '');
     if (updateMap[k]) {
       sheet.getRange(r + 1, resolveCol + 1).setValue(updateMap[k].resolveDateTime);
       sheet.getRange(r + 1, remarksCol + 1).setValue('Resolved');
@@ -805,10 +923,79 @@ function doPost(e) {
 }`;
 document.getElementById("scriptCode").textContent = APPS_SCRIPT;
 
+// ============================================================
+// STRICT DATE-TIME PARSER (used for heartbeat validation + TAT)
+// Returns a real Date, or null if the value can't be read safely.
+// Handles: 2026-07-11 03:55:39 pm | 11-07-2026 09:30 AM | 7/11/2026 16:28:04
+//          06-Jul-2026 10:00 AM | Excel serial numbers | Date objects
+// ============================================================
+function getDateOrderPref(){
+  return localStorage.getItem("cta_date_order") || "auto";
+}
+function parseDT(v){
+  if(v === undefined || v === null) return null;
+  if(v instanceof Date) return isNaN(v.getTime()) ? null : v;
+  if(typeof v === "number"){
+    if(!(v > 20000 && v < 80000)) return null; // not an Excel date serial
+    const whole = Math.floor(v);
+    const secs = Math.round((v - whole) * 86400);
+    const dx = new Date(1899, 11, 30 + whole, 0, 0, secs);
+    return isNaN(dx.getTime()) ? null : dx;
+  }
+  const s = String(v).trim().replace(/\u00a0/g, " ");
+  if(!s) return null;
+
+  let y, mo, d, hh = 0, mi = 0, ss = 0, ap = null, m;
+
+  // numeric dates: yyyy-mm-dd, dd-mm-yyyy, mm/dd/yyyy ...
+  m = s.match(/^(\d{1,4})([-\/.])(\d{1,2})\2(\d{1,4})(?:[ T,]+(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?\s*([AaPp]\.?[Mm]\.?)?)?$/);
+  if(m){
+    const a = m[1], b = parseInt(m[3], 10), c = m[4], sep = m[2];
+    if(a.length === 4){ y = parseInt(a, 10); mo = b; d = parseInt(c, 10); }
+    else if(c.length === 4){
+      y = parseInt(c, 10);
+      const x = parseInt(a, 10), z = b;
+      if(x > 12){ d = x; mo = z; }
+      else if(z > 12){ mo = x; d = z; }
+      else {
+        const pref = getDateOrderPref();
+        const dayFirst = pref === "dmy" ? true : pref === "mdy" ? false : (sep !== "/");
+        if(dayFirst){ d = x; mo = z; } else { mo = x; d = z; }
+      }
+    } else return null;
+    if(m[5] !== undefined){ hh = parseInt(m[5], 10); mi = parseInt(m[6], 10); ss = m[7] ? parseInt(m[7], 10) : 0; }
+    if(m[8]) ap = m[8][0].toLowerCase();
+  } else {
+    // 06-Jul-2026 10:00 AM
+    m = s.match(/^(\d{1,2})[-\s\/]([A-Za-z]{3,9})[-\s\/,]+(\d{4})(?:[ T,]+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([AaPp]\.?[Mm]\.?)?)?$/);
+    if(!m) return null;
+    const MON = {jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};
+    mo = MON[m[2].slice(0,3).toLowerCase()];
+    if(!mo) return null;
+    d = parseInt(m[1], 10); y = parseInt(m[3], 10);
+    if(m[4] !== undefined){ hh = parseInt(m[4], 10); mi = parseInt(m[5], 10); ss = m[6] ? parseInt(m[6], 10) : 0; }
+    if(m[7]) ap = m[7][0].toLowerCase();
+  }
+
+  if(ap){
+    if(hh < 1 || hh > 12) return null;
+    if(ap === "p" && hh < 12) hh += 12;
+    if(ap === "a" && hh === 12) hh = 0;
+  } else if(hh > 23) return null;
+  if(mi > 59 || ss > 59) return null;
+  if(y < 1990 || y > 2100 || mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+
+  const dt = new Date(y, mo - 1, d, hh, mi, ss);
+  if(dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== d) return null;
+  return dt;
+}
+
 const MASTER_ALIASES = {
   charger_id: ["charger id","chargerid","charger code","charger no","charger number"],
   charger_name: ["charger name","charging station name","station name"],
   city_name: ["city name","city"],
+  complaint_dt: ["complaint date time","complaint date","complaint time","complaint reported on","report date time","reported on","ticket date time"],
+  master_hb: ["last heartbeat","last heart beat"],
   resolve_dt: ["resolve date time","complaint resolve date time","resolved on","resolve time","resolved date"],
   remarks: ["remarks","remark","comments","notes"],
   attended_by: ["complaint attended by","attended by"]
@@ -880,7 +1067,8 @@ function toCsvExportUrl(url){
 
 function fetchLiveSheet(url){
   return new Promise((resolve, reject) => {
-    fetch(toCsvExportUrl(url), {cache:"no-store"})
+    const csvUrl = toCsvExportUrl(url);
+    fetch(csvUrl + (csvUrl.includes("?") ? "&" : "?") + "_cb=" + Date.now(), {cache:"no-store"})
       .then(res => { if(!res.ok) throw new Error("HTTP "+res.status); return res.text(); })
       .then(text => { const parsed = Papa.parse(text, {header:true, skipEmptyLines:true}); resolve(parsed.data); })
       .catch(reject);
@@ -920,7 +1108,7 @@ let reportCols = null;
 
 const liveDot = document.getElementById("liveDot");
 const liveText = document.getElementById("liveText");
-document.getElementById("fetchBtn").addEventListener("click", async () => {
+async function loadMasterSheet(){
   const url = document.getElementById("sheetUrl").value.trim();
   if(!url) return;
   liveDot.className = "dot"; liveText.textContent = "Loading…";
@@ -947,7 +1135,8 @@ document.getElementById("fetchBtn").addEventListener("click", async () => {
     liveText.textContent = "Load failed — " + err.message;
   }
   checkReady();
-});
+}
+document.getElementById("fetchBtn").addEventListener("click", loadMasterSheet);
 
 const dropCms = document.getElementById("dropCms");
 const fileCms = document.getElementById("fileCms");
@@ -1005,6 +1194,11 @@ document.getElementById("runBtn").addEventListener("click", async () => {
     const mCols = detectColumns(masterHeaders, MASTER_ALIASES, ["charger_id","charger_name","resolve_dt","remarks"]);
     const cCols = detectColumns(cmsHeaders, CMS_ALIASES, ["charger_id","charger_name","availability","heartbeat"]);
 
+    // Complaint Date & Time column (falls back to the tracker's own "Last Heartbeat" column)
+    const complaintCol = mCols.complaint_dt || mCols.master_hb;
+    if(!complaintCol) throw new Error("Could not find a Complaint Date & Time column in your Main Tracker (looked for 'Complaint Date & Time', 'Report Date & Time' and 'Last Heartbeat'). Available columns: " + masterHeaders.join(", "));
+    const colNote = mCols.complaint_dt ? "" : ` (complaint time read from your "${complaintCol}" column)`;
+
     // Index CMS dump by Charger ID + Charger Name
     const cmsIndex = new Map();
     cmsRows.forEach(r => {
@@ -1016,6 +1210,7 @@ document.getElementById("runBtn").addEventListener("click", async () => {
     const log = [];
     const ledStates = [];
     const updates = [];
+    const patchList = []; // rows to update in memory once the sheet confirms the write
 
     masterRows.forEach(row => {
       if(!isBlank(row[mCols.resolve_dt])){ ledStates.push("done"); return; }
@@ -1029,10 +1224,25 @@ document.getElementById("runBtn").addEventListener("click", async () => {
       const availabilityStatus = norm(match[cCols.availability]);
       if(getHealthyAvailabilitySet().includes(availabilityStatus)){
         const heartbeat = match[cCols.heartbeat];
+        const complaintRaw = row[complaintCol];
+        const hbDate = parseDT(heartbeat);
+        const cpDate = parseDT(complaintRaw);
+        let blockReason = "";
+        if(isBlank(heartbeat) || !hbDate) blockReason = "Invalid or Missing Heartbeat";
+        else if(!cpDate) blockReason = "Invalid or Missing Complaint Date & Time";
+        else if(hbDate.getTime() < cpDate.getTime()) blockReason = "Heartbeat Earlier Than Complaint Time";
+        else if(hbDate.getTime() === cpDate.getTime()) blockReason = "Heartbeat Equal to Complaint Time";
+        if(blockReason){
+          ledStates.push("open");
+          log.push({id: row[mCols.charger_id], name: row[mCols.charger_name], result:"stillopen",
+            detail:`${blockReason} — heartbeat: ${isBlank(heartbeat) ? "(blank)" : heartbeat} · complaint: ${isBlank(complaintRaw) ? "(blank)" : complaintRaw}`});
+          return;
+        }
         const cityRaw = mCols.city_name ? row[mCols.city_name] : (cCols.city ? match[cCols.city] : "");
         const cityKey = norm(cityRaw);
         const attendedBy = ATTENDED_BY[cityKey] || "";
-        updates.push({ chargerId: row[mCols.charger_id], chargerName: row[mCols.charger_name], resolveDateTime: heartbeat });
+        updates.push({ chargerId: row[mCols.charger_id], chargerName: row[mCols.charger_name], complaintDateTime: complaintRaw, resolveDateTime: heartbeat });
+        patchList.push({ row, heartbeat, attendedBy });
         ledStates.push("resolved");
         log.push({id: row[mCols.charger_id], name: row[mCols.charger_name], result:"resolved", detail:`Charger Available — heartbeat ${heartbeat}${attendedBy ? " — Attended By: " + attendedBy : (cityRaw ? " — no mapping for city \"" + cityRaw + "\"" : "")}`});
       } else {
@@ -1065,11 +1275,11 @@ document.getElementById("runBtn").addEventListener("click", async () => {
 
     const scriptUrl = document.getElementById("appsScriptUrl").value.trim();
     if(!scriptUrl){
-      runStatus.textContent = `Checked ${openTickets.length} open ticket(s) — paste your Apps Script URL above to push to the sheet`;
+      runStatus.textContent = `Checked ${openTickets.length} open ticket(s) — paste your Apps Script URL above to push to the sheet${colNote}`;
       return;
     }
     if(updates.length === 0){
-      runStatus.textContent = `Checked ${openTickets.length} open ticket(s) — nothing to resolve right now`;
+      runStatus.textContent = `Checked ${openTickets.length} open ticket(s) — nothing to resolve right now${colNote}`;
       return;
     }
 
@@ -1079,7 +1289,7 @@ document.getElementById("runBtn").addEventListener("click", async () => {
       res = await fetch(scriptUrl, {
         method: "POST",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify({ updates })
+        body: JSON.stringify({ updates, complaintColHeader: complaintCol })
       });
     }catch(fetchErr){
       throw new Error("Could not reach the Apps Script URL. Click \"Test Connection\" above to diagnose — usually this means the deployment needs a new version, or access isn't set to \"Anyone\".");
@@ -1088,7 +1298,22 @@ document.getElementById("runBtn").addEventListener("click", async () => {
     try{ result = await res.json(); }
     catch(_){ throw new Error("Apps Script responded but not with JSON — it likely redirected to a login page. Set deployment access to \"Anyone\" and redeploy."); }
     if(result.error) throw new Error(result.error);
-    runStatus.textContent = `Pushed to sheet — ${result.resolved} ticket(s) marked Resolved`;
+    if(result.resolved !== updates.length){
+      runStatus.textContent = `⚠ Sheet updated ${result.resolved} row(s) but the dashboard expected ${updates.length}. If you haven't redeployed the latest Apps Script yet, do that first. Click "Load Sheet" to see what the sheet really contains.`;
+      return;
+    }
+    // Sheet confirmed every row — mirror the change in memory so Tickets / Reports / TAT update instantly
+    patchList.forEach(p => {
+      p.row[mCols.resolve_dt] = p.heartbeat;
+      p.row[mCols.remarks] = "Resolved";
+      if(mCols.attended_by && p.attendedBy) p.row[mCols.attended_by] = p.attendedBy;
+    });
+    const openNow = masterRows.filter(r => isBlank(r[mCols.resolve_dt])).length;
+    document.getElementById("topOpenTickets").textContent = openNow;
+    document.getElementById("topOpenDelta").textContent = `of ${masterRows.length} total tickets`;
+    if(typeof renderTicketsPage === "function") renderTicketsPage();
+    if(typeof renderReportsPage === "function") renderReportsPage();
+    runStatus.textContent = `Pushed to sheet — ${result.resolved} ticket(s) marked Resolved. Reports updated.${colNote}`;
   }catch(err){
     errorBox.style.display = "block";
     errorBox.textContent = "⚠ " + err.message;
@@ -1346,6 +1571,8 @@ if(exportHistoryBtn){
 // ============================================================
 function parseFlexibleDate(v){
   if(!v) return null;
+  const strict = parseDT(v);
+  if(strict) return strict;
   const s = String(v).trim();
   let d = new Date(s);
   if(!isNaN(d.getTime())) return d;
@@ -1441,9 +1668,315 @@ function renderReportsPage(){
   document.getElementById("cityReportBody").innerHTML = cityRows.map(([city,s]) => `<tr>
     <td>${city}</td><td>${s.total}</td><td><span class="tag resolved">${s.resolved}</span></td><td><span class="tag stillopen">${s.open}</span></td>
   </tr>`).join("");
+  renderTatReport();
 }
 const reportPeriodEl = document.getElementById("reportPeriod");
 if(reportPeriodEl) reportPeriodEl.addEventListener("change", renderReportsPage);
+
+// ============================================================
+// RESOLUTION TAT REPORT (4-hour target) — monthly / quarterly / yearly
+// TAT = Complaint Resolve Date & Time − Complaint Date & Time
+// Within 4 hours: TAT <= 4h   |   More than 4 hours: TAT > 4h
+// ============================================================
+const TAT_LIMIT_MS = 4 * 60 * 60 * 1000;
+const MONTH_NAMES = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+let tatBarChart = null, tatPctChart = null, tatCityChart = null;
+let tatExportData = null;
+let tatCmpTouched = false;
+
+function tatPct(n, d){ return d ? (n / d) * 100 : 0; }
+function tatPctText(n, d){ return tatPct(n, d).toFixed(1) + "%"; }
+
+function tatComplaintCol(){
+  return reportCols ? (reportCols.complaint_dt || reportCols.master_hb || null) : null;
+}
+
+function buildTatRecords(){
+  const out = { records: [], unresolved: 0, invalid: 0, negative: 0, duplicates: 0, noComplaintCol: false };
+  const cpCol = tatComplaintCol();
+  if(!cpCol){ out.noComplaintCol = true; return out; }
+  const seen = new Set();
+  masterRows.forEach(row => {
+    const rv = row[reportCols.resolve_dt];
+    if(isBlank(rv)){ out.unresolved++; return; }
+    const rd = parseDT(rv), cd = parseDT(row[cpCol]);
+    if(!rd || !cd){ out.invalid++; return; }
+    const ms = rd.getTime() - cd.getTime();
+    if(ms < 0){ out.negative++; return; }
+    const dupKey = [
+      row[reportCols.charger_id],
+      reportCols.charger_name ? row[reportCols.charger_name] : "",
+      row[cpCol], rv
+    ].map(x => String(x == null ? "" : x).trim().toLowerCase()).join("|");
+    if(seen.has(dupKey)){ out.duplicates++; return; }
+    seen.add(dupKey);
+    const city = reportCols.city_name ? (String(row[reportCols.city_name] || "").trim() || "Unknown") : "Unknown";
+    out.records.push({ city, y: rd.getFullYear(), m: rd.getMonth(), q: Math.floor(rd.getMonth() / 3) + 1, ms, within: ms <= TAT_LIMIT_MS });
+  });
+  return out;
+}
+
+function tatGroup(records, view){
+  const map = new Map();
+  records.forEach(r => {
+    let key, label;
+    if(view === "quarterly"){ key = r.y * 10 + r.q; label = `Q${r.q} ${r.y}`; }
+    else if(view === "yearly"){ key = r.y; label = String(r.y); }
+    else { key = r.y * 100 + r.m; label = `${MONTH_NAMES[r.m]} ${r.y}`; }
+    if(!map.has(key)) map.set(key, { key, label, total: 0, within: 0, more: 0 });
+    const g = map.get(key);
+    g.total++;
+    if(r.within) g.within++; else g.more++;
+  });
+  return Array.from(map.values()).sort((a, b) => a.key - b.key);
+}
+
+function setSelectOptions(sel, options){
+  const prev = sel.value;
+  sel.innerHTML = options.map(o => `<option value="${escapeHtml(o.value)}">${escapeHtml(o.label)}</option>`).join("");
+  const kept = options.some(o => o.value === prev);
+  if(kept) sel.value = prev;
+  return kept;
+}
+
+function tatChartScales(extra){
+  const tick = { color: "#7C948C", font: { family: "IBM Plex Mono", size: 10 } };
+  const grid = { color: "rgba(32,48,42,.6)" };
+  return Object.assign({
+    x: { ticks: tick, grid },
+    y: { ticks: tick, grid, beginAtZero: true }
+  }, extra || {});
+}
+
+function renderTatReport(){
+  const section = document.getElementById("tatSection");
+  if(!section) return;
+  if(!masterRows || !reportCols) return;
+
+  const note = document.getElementById("tatNote");
+  const base = buildTatRecords();
+
+  const viewSel = document.getElementById("tatView");
+  const yearSel = document.getElementById("tatYear");
+  const monthSel = document.getElementById("tatMonth");
+  const citySel = document.getElementById("tatCity");
+
+  const years = [...new Set(base.records.map(r => r.y))].sort((a, b) => b - a);
+  setSelectOptions(yearSel, [{ value: "", label: "All Years" }].concat(years.map(y => ({ value: String(y), label: String(y) }))));
+  const cities = [...new Set(base.records.map(r => r.city))].sort((a, b) => a.localeCompare(b));
+  setSelectOptions(citySel, [{ value: "", label: "All Cities" }].concat(cities.map(c => ({ value: c, label: c }))));
+
+  const view = viewSel.value;
+  monthSel.disabled = view !== "monthly";
+  if(monthSel.disabled) monthSel.value = "";
+  const fy = yearSel.value, fm = monthSel.value, fc = citySel.value;
+
+  const periodOk = r => (!fy || String(r.y) === fy) && (fm === "" || String(r.m) === fm);
+  const recs = base.records.filter(r => periodOk(r) && (!fc || r.city === fc));
+  const cityRecs = base.records.filter(periodOk);
+
+  // ---- note about data quality ----
+  if(base.noComplaintCol){
+    note.textContent = "⚠ Couldn't find a Complaint Date & Time column in your sheet (also looked for Report Date & Time and Last Heartbeat), so TAT can't be calculated.";
+  } else {
+    const usingFallback = !reportCols.complaint_dt;
+    const parts = [];
+    if(usingFallback) parts.push(`complaint time read from your "${reportCols.master_hb}" column`);
+    parts.push(`${base.records.length} ticket(s) counted`);
+    if(base.unresolved) parts.push(`${base.unresolved} unresolved skipped`);
+    if(base.invalid) parts.push(`${base.invalid} with missing/unreadable dates skipped`);
+    if(base.negative) parts.push(`${base.negative} with resolve time before complaint time skipped`);
+    if(base.duplicates) parts.push(`${base.duplicates} duplicate(s) ignored`);
+    note.textContent = parts.join(" · ");
+  }
+
+  // ---- KPIs ----
+  const total = recs.length;
+  const within = recs.filter(r => r.within).length;
+  const more = total - within;
+  document.getElementById("tatKpiTotal").textContent = total;
+  document.getElementById("tatKpiWithin").textContent = within;
+  document.getElementById("tatKpiMore").textContent = more;
+  document.getElementById("tatKpiPct").textContent = tatPctText(within, total);
+
+  // ---- period table ----
+  const groups = tatGroup(recs, view);
+  const viewNames = { monthly: "Month", quarterly: "Quarter", yearly: "Year" };
+  document.getElementById("tatPeriodHead").textContent = viewNames[view];
+  document.getElementById("tatPeriodTitle").textContent = { monthly: "Monthly", quarterly: "Quarterly", yearly: "Yearly" }[view] + " TAT Performance";
+  const tbody = document.getElementById("tatPeriodBody");
+  if(!groups.length){
+    tbody.innerHTML = '<tr><td colspan="6" style="color:var(--muted)">No resolved tickets with valid dates match these filters.</td></tr>';
+  } else {
+    tbody.innerHTML = groups.map(g => `<tr>
+      <td>${escapeHtml(g.label)}</td><td>${g.total}</td>
+      <td><span class="tag resolved">${g.within}</span></td><td><span class="tag stillopen">${g.more}</span></td>
+      <td>${tatPctText(g.within, g.total)}</td><td>${tatPctText(g.more, g.total)}</td>
+    </tr>`).join("") + `<tr style="font-weight:600;"><td>Total</td><td>${total}</td><td>${within}</td><td>${more}</td><td>${tatPctText(within, total)}</td><td>${tatPctText(more, total)}</td></tr>`;
+  }
+
+  // ---- charts: counts + percentage ----
+  const labels = groups.map(g => g.label);
+  if(tatBarChart) tatBarChart.destroy();
+  tatBarChart = new Chart(document.getElementById("tatBarChart").getContext("2d"), {
+    type: "bar",
+    data: { labels, datasets: [
+      { label: "Within 4 Hours", data: groups.map(g => g.within), backgroundColor: "#3ECF8E", borderRadius: 4, maxBarThickness: 38 },
+      { label: "More Than 4 Hours", data: groups.map(g => g.more), backgroundColor: "#F2A93B", borderRadius: 4, maxBarThickness: 38 }
+    ] },
+    options: { responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { labels: { color: "#7C948C", font: { family: "IBM Plex Mono", size: 10 } } } },
+      scales: tatChartScales() }
+  });
+  if(tatPctChart) tatPctChart.destroy();
+  tatPctChart = new Chart(document.getElementById("tatPctChart").getContext("2d"), {
+    type: "line",
+    data: { labels, datasets: [
+      { label: "Within 4 Hours %", data: groups.map(g => +tatPct(g.within, g.total).toFixed(1)), borderColor: "#3ECF8E", backgroundColor: "rgba(62,207,142,.15)", fill: true, tension: .25, pointRadius: 4 },
+      { label: "More Than 4 Hours %", data: groups.map(g => +tatPct(g.more, g.total).toFixed(1)), borderColor: "#F2A93B", backgroundColor: "rgba(242,169,59,.10)", fill: false, tension: .25, pointRadius: 4 }
+    ] },
+    options: { responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { labels: { color: "#7C948C", font: { family: "IBM Plex Mono", size: 10 } } } },
+      scales: tatChartScales({ y: { min: 0, max: 100, ticks: { color: "#7C948C", font: { family: "IBM Plex Mono", size: 10 }, callback: v => v + "%" }, grid: { color: "rgba(32,48,42,.6)" } } }) }
+  });
+
+  // ---- city-wise ----
+  const cityMap = new Map();
+  cityRecs.forEach(r => {
+    if(!cityMap.has(r.city)) cityMap.set(r.city, { city: r.city, total: 0, within: 0, more: 0 });
+    const c = cityMap.get(r.city);
+    c.total++;
+    if(r.within) c.within++; else c.more++;
+  });
+  const cityRows = Array.from(cityMap.values()).sort((a, b) => b.total - a.total || a.city.localeCompare(b.city));
+  document.getElementById("tatCityBody").innerHTML = cityRows.length
+    ? cityRows.map(c => `<tr><td>${escapeHtml(c.city)}</td><td>${c.total}</td><td><span class="tag resolved">${c.within}</span></td><td><span class="tag stillopen">${c.more}</span></td><td>${tatPctText(c.within, c.total)}</td></tr>`).join("")
+    : '<tr><td colspan="5" style="color:var(--muted)">No data for these filters.</td></tr>';
+
+  const topCities = cityRows.slice(0, 20);
+  document.getElementById("tatCityChartWrap").style.height = Math.max(240, topCities.length * 26 + 70) + "px";
+  if(tatCityChart) tatCityChart.destroy();
+  tatCityChart = new Chart(document.getElementById("tatCityChart").getContext("2d"), {
+    type: "bar",
+    data: { labels: topCities.map(c => c.city), datasets: [{
+      label: "Within 4 Hours %", data: topCities.map(c => +tatPct(c.within, c.total).toFixed(1)),
+      backgroundColor: topCities.map(c => tatPct(c.within, c.total) >= 75 ? "#3ECF8E" : tatPct(c.within, c.total) >= 50 ? "#F2A93B" : "#E2645A"),
+      borderRadius: 4, maxBarThickness: 18
+    }] },
+    options: { indexAxis: "y", responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false }, tooltip: { callbacks: { afterLabel: ctx => {
+        const c = topCities[ctx.dataIndex]; return `${c.within} of ${c.total} within 4 hours`; } } } },
+      scales: { x: { min: 0, max: 100, ticks: { color: "#7C948C", font: { family: "IBM Plex Mono", size: 10 }, callback: v => v + "%" }, grid: { color: "rgba(32,48,42,.6)" } },
+                y: { ticks: { color: "#7C948C", font: { family: "IBM Plex Mono", size: 10 } }, grid: { display: false } } } }
+  });
+
+  // ---- compare two months (uses City filter only) ----
+  const cmpGroups = tatGroup(base.records.filter(r => !fc || r.city === fc), "monthly");
+  const cmpOptions = cmpGroups.map(g => ({ value: String(g.key), label: g.label }));
+  const cmpA = document.getElementById("tatCmpA"), cmpB = document.getElementById("tatCmpB");
+  const keptA = setSelectOptions(cmpA, cmpOptions);
+  const keptB = setSelectOptions(cmpB, cmpOptions);
+  if(cmpOptions.length){
+    // until the user picks months themselves, always compare the two most recent months
+    if(!keptA || !tatCmpTouched) cmpA.value = cmpOptions[Math.max(0, cmpOptions.length - 2)].value;
+    if(!keptB || !tatCmpTouched) cmpB.value = cmpOptions[cmpOptions.length - 1].value;
+  }
+  const gA = cmpGroups.find(g => String(g.key) === cmpA.value);
+  const gB = cmpGroups.find(g => String(g.key) === cmpB.value);
+  document.getElementById("tatCmpHeadA").textContent = gA ? gA.label : "Month A";
+  document.getElementById("tatCmpHeadB").textContent = gB ? gB.label : "Month B";
+  const cmpBody = document.getElementById("tatCmpBody");
+  if(!gA || !gB){
+    cmpBody.innerHTML = '<tr><td colspan="4" style="color:var(--muted)">Not enough resolved tickets to compare yet.</td></tr>';
+  } else {
+    const signed = (n, suffix) => (n > 0 ? "+" : "") + (Number.isInteger(n) ? n : n.toFixed(1)) + (suffix || "");
+    const pA = tatPct(gA.within, gA.total), pB = tatPct(gB.within, gB.total);
+    const rows = [
+      ["Total Resolved", gA.total, gB.total, signed(gB.total - gA.total)],
+      ["Within 4 Hours", gA.within, gB.within, signed(gB.within - gA.within)],
+      ["More Than 4 Hours", gA.more, gB.more, signed(gB.more - gA.more)],
+      ["Within 4 Hours %", pA.toFixed(1) + "%", pB.toFixed(1) + "%", signed(pB - pA, " pts")],
+      ["More Than 4 Hours %", (100 - pA).toFixed(1) + "%", (100 - pB).toFixed(1) + "%", signed((100 - pB) - (100 - pA), " pts")]
+    ];
+    cmpBody.innerHTML = rows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td></tr>`).join("");
+  }
+
+  // ---- keep data ready for export ----
+  const filterText = `View: ${viewNames[view]} | Year: ${fy || "All"} | Month: ${fm === "" ? "All" : MONTH_NAMES[+fm]} | City: ${fc || "All Cities"}`;
+  tatExportData = {
+    filterText,
+    summary: [
+      ["Filters", filterText],
+      ["Total Resolved", total], ["Resolved Within 4 Hours", within], ["Resolved More Than 4 Hours", more],
+      ["Within 4 Hours %", +tatPct(within, total).toFixed(1)],
+      ["Skipped - unresolved", base.unresolved], ["Skipped - missing/unreadable dates", base.invalid],
+      ["Skipped - resolve before complaint", base.negative], ["Duplicates ignored", base.duplicates]
+    ],
+    periodHeader: [viewNames[view], "Total Resolved Tickets", "Resolved Within 4 Hours", "Resolved More Than 4 Hours", "Within 4 Hours %", "More Than 4 Hours %"],
+    periodRows: groups.map(g => [g.label, g.total, g.within, g.more, +tatPct(g.within, g.total).toFixed(1), +tatPct(g.more, g.total).toFixed(1)])
+      .concat([["Total", total, within, more, +tatPct(within, total).toFixed(1), +tatPct(more, total).toFixed(1)]]),
+    cityHeader: ["City", "Total Resolved", "Within 4 Hours", "More Than 4 Hours", "Within 4 Hours %"],
+    cityRows: cityRows.map(c => [c.city, c.total, c.within, c.more, +tatPct(c.within, c.total).toFixed(1)])
+  };
+}
+
+// ---- exports ----
+function tatCsvEscape(v){ return '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"'; }
+function tatDownload(blob, filename){
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+function tatStamp(){ const d = new Date(); return d.getFullYear() + String(d.getMonth()+1).padStart(2,"0") + String(d.getDate()).padStart(2,"0"); }
+
+const tatCsvBtn = document.getElementById("tatCsvBtn");
+if(tatCsvBtn) tatCsvBtn.addEventListener("click", () => {
+  if(!tatExportData){ alert("Load your Main Tracker sheet first."); return; }
+  const d = tatExportData;
+  const lines = [];
+  d.summary.forEach(r => lines.push(r.map(tatCsvEscape).join(",")));
+  lines.push("");
+  lines.push(d.periodHeader.map(tatCsvEscape).join(","));
+  d.periodRows.forEach(r => lines.push(r.map(tatCsvEscape).join(",")));
+  lines.push("");
+  lines.push(d.cityHeader.map(tatCsvEscape).join(","));
+  d.cityRows.forEach(r => lines.push(r.map(tatCsvEscape).join(",")));
+  tatDownload(new Blob(["\ufeff" + lines.join("\n")], { type: "text/csv;charset=utf-8" }), `TAT_Report_${tatStamp()}.csv`);
+});
+
+const tatXlsxBtn = document.getElementById("tatXlsxBtn");
+if(tatXlsxBtn) tatXlsxBtn.addEventListener("click", () => {
+  if(!tatExportData){ alert("Load your Main Tracker sheet first."); return; }
+  const d = tatExportData;
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(d.summary), "Summary");
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([d.periodHeader].concat(d.periodRows)), "TAT by Period");
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([d.cityHeader].concat(d.cityRows)), "City-wise");
+  XLSX.writeFile(wb, `TAT_Report_${tatStamp()}.xlsx`);
+});
+
+["tatView","tatYear","tatMonth","tatCity"].forEach(id => {
+  const el = document.getElementById(id);
+  if(el) el.addEventListener("change", renderTatReport);
+});
+["tatCmpA","tatCmpB"].forEach(id => {
+  const el = document.getElementById(id);
+  if(el) el.addEventListener("change", () => { tatCmpTouched = true; renderTatReport(); });
+});
+const tatRefreshBtn = document.getElementById("tatRefreshBtn");
+if(tatRefreshBtn) tatRefreshBtn.addEventListener("click", () => { loadMasterSheet(); });
+
+// Date-reading preference (Settings)
+(function initDateOrderSetting(){
+  const sel = document.getElementById("dateOrderSelect");
+  if(!sel) return;
+  sel.value = getDateOrderPref();
+  sel.addEventListener("change", () => {
+    localStorage.setItem("cta_date_order", sel.value);
+    if(typeof renderReportsPage === "function") renderReportsPage();
+  });
+})();
 
 // ============================================================
 // HOW IT WORKS — collapse/expand toggle (persisted)
