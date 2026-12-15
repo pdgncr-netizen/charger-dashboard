@@ -289,6 +289,7 @@
   .date-range input[type=date]{background:var(--panel); border:1px solid var(--line); color:var(--text); border-radius:8px; padding:8px 10px; font-family:var(--mono); font-size:11.5px; color-scheme:dark;}
   [data-theme="light"] .date-range input[type=date]{color-scheme:light;}
   .refine-row{display:flex; gap:14px; flex-wrap:wrap;}
+  #penTabs .pen-tab{white-space:nowrap;}
   @media(max-width:1100px){ .chart-grid{grid-template-columns:1fr;} }
   .chip-row{display:flex; flex-wrap:wrap; gap:8px; padding:14px 24px; border-top:1px solid var(--line); background:var(--panel-2);}
   .chip{font-family:var(--mono); font-size:11px; background:var(--panel); border:1px solid var(--line); color:var(--muted); padding:8px 13px; border-radius:20px; cursor:pointer; transition:.15s all;}
@@ -651,6 +652,61 @@
               </table>
             </div>
           </div>
+        </div>
+
+        <div class="panel-wide" id="penSection" style="margin-top:20px;">
+          <div class="toolbar-row" style="justify-content:space-between; align-items:flex-start;">
+            <div style="max-width:680px;">
+              <b style="font-size:15px;">Charger Issue Analysis &amp; Penalty Report</b>
+              <p class="muted-note" style="margin-top:6px;">Every ticket in the Main Tracker is checked against the 4-hour rule. More than 4 hours = Penalty. 4 hours or less (exactly 4 included) = No Penalty. Missing or invalid resolution time = Pending Verification (never counted as a penalty). The Main Tracker is only read, never changed.</p>
+            </div>
+            <div class="toolbar-row">
+              <button class="fetch btn-violet" id="penCsvBtn" style="width:auto; margin-top:0;">Export This View (CSV)</button>
+              <button class="fetch btn-pink" id="penXlsxBtn" style="width:auto; margin-top:0;">Export Full Workbook (Excel)</button>
+            </div>
+          </div>
+          <p class="muted-note" id="penNote" style="margin-top:12px;"></p>
+
+          <div class="topstats" style="grid-template-columns:repeat(5,1fr); margin:18px 0;">
+            <div class="tcard c-blue"><div class="ic">🔌</div><div><div class="lbl">Chargers Analysed</div><div class="num" id="penKpiChargers">0</div></div></div>
+            <div class="tcard c-violet"><div class="ic">🧾</div><div><div class="lbl">Issues Reported</div><div class="num" id="penKpiIssues">0</div></div></div>
+            <div class="tcard c-amber" style="border-color:rgba(226,100,90,.5);"><div class="ic" style="background:rgba(226,100,90,.15);">💸</div><div><div class="lbl">Penalty Applicable</div><div class="num" id="penKpiPenalty" style="color:var(--red);">0</div></div></div>
+            <div class="tcard c-green"><div class="ic">✅</div><div><div class="lbl">No Penalty</div><div class="num" id="penKpiNone">0</div></div></div>
+            <div class="tcard c-amber"><div class="ic">❓</div><div><div class="lbl">Missing Resolution Time</div><div class="num" id="penKpiPending">0</div></div></div>
+          </div>
+
+          <div class="chart-grid">
+            <div><b style="font-size:13px;">Penalty vs No Penalty</b><div style="height:260px; margin-top:10px;"><canvas id="penChartDonut"></canvas></div></div>
+            <div><b style="font-size:13px;">Top 10 Chargers with Repeated Issues</b><div style="height:260px; margin-top:10px;"><canvas id="penChartTop"></canvas></div></div>
+            <div><b style="font-size:13px;">Top Recurring Issue Reasons</b><div style="height:300px; margin-top:10px;"><canvas id="penChartReasons"></canvas></div></div>
+            <div><b style="font-size:13px;">Charger-wise Resolution Performance</b><div style="height:300px; margin-top:10px;"><canvas id="penChartPerf"></canvas></div></div>
+          </div>
+
+          <div class="toolbar-row" style="margin-top:24px; justify-content:space-between;">
+            <div class="preset-row" id="penTabs">
+              <button type="button" class="date-chip pen-tab active" data-view="penalty">Penalty Cases</button>
+              <button type="button" class="date-chip pen-tab" data-view="none">No Penalty</button>
+              <button type="button" class="date-chip pen-tab" data-view="missing">Missing Resolution Data</button>
+              <button type="button" class="date-chip pen-tab" data-view="repeated">Repeated Chargers</button>
+              <button type="button" class="date-chip pen-tab" data-view="chargers">All Chargers</button>
+              <button type="button" class="date-chip pen-tab" data-view="all">All Issues</button>
+            </div>
+            <input type="text" id="penSearch" placeholder="Search charger, site, reason…" style="max-width:260px; min-width:160px;">
+          </div>
+          <p class="muted-note" id="penCount" style="margin-top:10px;"></p>
+          <div class="log-wrap" style="max-height:460px; margin-top:8px;">
+            <table>
+              <thead id="penHead"></thead>
+              <tbody id="penBody"></tbody>
+            </table>
+          </div>
+
+          <details style="margin-top:16px;">
+            <summary>How issue reasons and performance are decided</summary>
+            <p class="muted-note" style="margin-top:8px;">Reasons come from keyword matching on the original remark (first matching rule wins). Remarks matching nothing show as "Other / Needs Review" so you can check them. Blank or resolution-only remarks (such as "Resolved") fall back to the charger status and are flagged as such.</p>
+            <ol id="penRulesList" class="muted-note" style="line-height:1.8; padding-left:20px;"></ol>
+            <p class="muted-note">Performance = within-4-hours ÷ (within + over 4 hours): Good ≥ 90%, Fair 75–89.9%, Poor 50–74.9%, Critical below 50%. Chargers with no measurable case are Pending Verification.</p>
+          </details>
         </div>
       </div>
     </section>
@@ -1032,7 +1088,10 @@ const MASTER_ALIASES = {
   master_hb: ["last heartbeat","last heart beat","last heartbeet","last heart"],
   resolve_dt: ["resolve date time","complaint resolve date time","resolved on","resolve time","resolved date"],
   remarks: ["remarks","remark","comments","notes"],
-  attended_by: ["complaint attended by","attended by"]
+  attended_by: ["complaint attended by","attended by"],
+  connector_status: ["connector status"],
+  dc1_gun: ["dc 1 gun","dc1 gun"],
+  dc2_gun: ["dc 2 gun","dc2 gun"]
 };
 const ATTENDED_BY = {
   "jaipur":"Ankit/Pooran","pune":"Surander/Mukesh","bhubaneswar":"Bismay","delhi":"Vivek/Manish",
@@ -1703,6 +1762,7 @@ function renderReportsPage(){
     <td>${city}</td><td>${s.total}</td><td><span class="tag resolved">${s.resolved}</span></td><td><span class="tag stillopen">${s.open}</span></td>
   </tr>`).join("");
   renderTatReport();
+  renderPenaltyReport();
 }
 const reportPeriodEl = document.getElementById("reportPeriod");
 if(reportPeriodEl) reportPeriodEl.addEventListener("change", renderReportsPage);
@@ -2237,6 +2297,691 @@ if(tatRefreshBtn) tatRefreshBtn.addEventListener("click", () => { loadMasterShee
     if(typeof renderReportsPage === "function") renderReportsPage();
   });
 })();
+
+// ============================================================
+// CHARGER ISSUE ANALYSIS & PENALTY REPORT  (Reports page add-on)
+// Reads the loaded Main Tracker only — never modifies it.
+// Rule: > 4 h = Penalty | <= 4 h (exactly 4 included) = No Penalty
+//       missing / invalid resolution time = Pending Verification
+// ============================================================
+const PEN_LIMIT_MS = 4 * 60 * 60 * 1000;
+const PEN_STATUS_PENALTY = "Penalty Applicable";
+const PEN_STATUS_NONE = "No Penalty";
+const PEN_STATUS_PENDING = "Pending Verification – Penalty Not Calculated";
+const PEN_MISSING_TEXT = "Resolution Time Missing";
+const PEN_INVALID_TEXT = "Resolution Time Invalid";
+
+// Remark categorisation — first matching rule wins (order = priority)
+const PEN_RULES = [
+  { name: "Not Resolved / Follow-up Pending", hint: "not solved, not resolved, pending, waiting, follow up, in progress, escalated",
+    re: /\b(not|un)[\s-]*(solved|resolved|fixed|working|rectified)\b|\bpending\b|follow[\s-]?up|\bwaiting\b|under process|in progress|escalat/i },
+  { name: "Earthing / Ground Fault", hint: "earth, earthing, ground fault, grounding",
+    re: /\bearth|ground(ing)?[\s-]*fault|\bgrounding\b/i },
+  { name: "Emergency Stop Pressed", hint: "emergency, e-stop",
+    re: /emergency|e[\s-]?stop|\bestop\b/i },
+  { name: "Physical Damage / Theft / Vandalism", hint: "theft, stolen, vandal, accident, collision, fire",
+    re: /theft|stolen|vandal|accident|collision|hit by|\bfire\b/i },
+  { name: "Power Supply / Power Cut", hint: "power, discom, electricity, outage, voltage, mcb, mains, supply, phase, trip, cut, load shedding",
+    re: /power|discom|electric|outage|voltage|\bmcb\b|\bmains?\b|\bsupply\b|\bphase\b|\btrip(ped|ping)?\b|\bcut\b|load[\s-]?shedding/i },
+  { name: "Host / Site Issue", hint: "host, premises, site/shop closed, access, owner, permission, parking, blocked, building, society, locked",
+    re: /\bhost\b|premises|site closed|shop closed|\bclosed\b|\baccess\b|\bowner\b|permission|parking|blocked|building|society|\block(ed)?\b/i },
+  { name: "Network / Connectivity", hint: "network, internet, sim, connectivity, router, wifi, signal, gsm, modem, offline, disconnect, communication",
+    re: /network|internet|\bsim\b|connectivity|router|wi-?fi|signal|\bgsm\b|\blte\b|\b4g\b|modem|offline|disconnect|communication/i },
+  { name: "Software / Firmware / Configuration", hint: "firmware, software, reboot, restart, reset, update, config, ocpp, server, cms, backend, app, login",
+    re: /firmware|software|reboot|restart|\breset\b|update|config|ocpp|server|\bcms\b|backend|\bapp\b|login|authent|\bbug\b/i },
+  { name: "Hardware / Component Fault", hint: "gun, cable, connector, contactor, relay, display, screen, board, module, pcb, fuse, meter, rfid, button, replace, damage, burnt, broken, fan, socket",
+    re: /\bgun\b|cable|connector|contactor|relay|display|screen|\bboard\b|module|\bpcb\b|fuse|meter|rfid|button|hardware|replace|damag|burn|broken|crack|\bfan\b|cooling|holster|socket|\bplug\b|\brcd\b/i }
+];
+const PEN_RESOLUTION_ONLY = /^(auto[\s-]*)?(resolved?|done|ok|fixed|closed|solved|completed)[\s.!]*$/i;
+
+function penNorm(v){ return String(v == null ? "" : v).trim(); }
+function penFmtTime(d){
+  let h = d.getHours(); const ap = h >= 12 ? "PM" : "AM"; h = h % 12 || 12;
+  return String(h).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0") + ":" + String(d.getSeconds()).padStart(2, "0") + " " + ap;
+}
+function penFmtDur(ms){
+  const t = Math.round(ms / 1000), h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60;
+  return `${h}h ${String(m).padStart(2, "0")}m ${String(s).padStart(2, "0")}s`;
+}
+// Excel stores date-times as plain numbers, so build UTC values from the local wall-clock parts
+function penXlDate(d){ return new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); }
+function penXlTime(d){ return (d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds()) / 86400; }
+
+function penCategorise(remark, statusText){
+  const t = penNorm(remark);
+  if(t && !PEN_RESOLUTION_ONLY.test(t)){
+    for(const rule of PEN_RULES){ if(rule.re.test(t)) return { cat: rule.name, basis: "remark" }; }
+    return { cat: "Other / Needs Review", basis: "remark" };
+  }
+  const st = penNorm(statusText).toLowerCase();
+  if(/disconnect/.test(st)) return { cat: "Disconnected – No Remark Recorded", basis: "status" };
+  if(/error|fault/.test(st)) return { cat: "Charger Error – No Remark Recorded", basis: "status" };
+  return { cat: "No Remark Recorded", basis: "none" };
+}
+
+function penPerformance(within, over){
+  const measurable = within + over;
+  if(!measurable) return "Pending Verification";
+  const p = (within / measurable) * 100;
+  return p >= 90 ? "Good" : p >= 75 ? "Fair" : p >= 50 ? "Poor" : "Critical";
+}
+
+function buildPenaltyAnalysis(){
+  const out = { noComplaintCol: false, records: [], blankRows: 0, duplicates: [], partialDupes: 0, fallbackCol: null,
+                chargers: [], reasons: [], counts: { penalty: 0, none: 0, pending: 0 }, totalSourceRows: masterRows.length };
+  const cpCol = tatComplaintCol();
+  if(!cpCol){ out.noComplaintCol = true; return out; }
+  if(!reportCols.complaint_dt) out.fallbackCol = reportCols.master_hb;
+  const rc = reportCols;
+  const exactSeen = new Map(), partialSeen = new Map();
+
+  masterRows.forEach((row, idx) => {
+    const srcRow = idx + 2; // header is row 1
+    if(Object.values(row).every(v => isBlank(v))){ out.blankRows++; return; }
+
+    const idRaw = penNorm(row[rc.charger_id]);
+    const chargerId = idRaw || "(Charger ID missing)";
+    const chargerKey = chargerId.toLowerCase();
+    const station = rc.charger_name ? penNorm(row[rc.charger_name]) : "";
+    const city = rc.city_name ? penNorm(row[rc.city_name]) : "";
+    const site = [station, city].filter(Boolean).join(", ") || "Not recorded";
+    const repRaw = penNorm(row[cpCol]), resRaw = penNorm(row[rc.resolve_dt]);
+    const remarkRaw = rc.remarks ? penNorm(row[rc.remarks]) : "";
+
+    // exact duplicate rows are listed once (and reported), never counted twice
+    const exactKey = [chargerKey, repRaw.toLowerCase(), resRaw.toLowerCase(), remarkRaw.toLowerCase()].join("|");
+    if(exactSeen.has(exactKey)){ out.duplicates.push({ row: srcRow, of: exactSeen.get(exactKey), chargerId }); return; }
+    exactSeen.set(exactKey, srcRow);
+    let dupNote = "";
+    if(repRaw){
+      const pk = chargerKey + "|" + repRaw.toLowerCase();
+      if(partialSeen.has(pk)){ dupNote = `Same charger and reported time as Main Tracker row ${partialSeen.get(pk)} – please verify`; out.partialDupes++; }
+      else partialSeen.set(pk, srcRow);
+    }
+
+    const connStatus = rc.connector_status ? penNorm(row[rc.connector_status]) : "";
+    const g1 = rc.dc1_gun ? penNorm(row[rc.dc1_gun]) : "", g2 = rc.dc2_gun ? penNorm(row[rc.dc2_gun]) : "";
+    const guns = []; if(g1) guns.push("DC-1: " + g1); if(g2) guns.push("DC-2: " + g2);
+    let issueDesc = connStatus;
+    if(guns.length) issueDesc += (issueDesc ? " — " : "") + guns.join(" · ");
+    if(!issueDesc) issueDesc = "Not recorded in tracker";
+
+    const cat = penCategorise(remarkRaw, connStatus);
+    const repDate = repRaw ? parseDT(repRaw) : null;
+    const resDate = resRaw ? parseDT(resRaw) : null;
+
+    const notes = [];
+    let status, hoursNum = null, hoursText = "", tatMs = null, reason = "";
+    if(!repDate || !resDate){
+      status = "pending"; hoursText = PEN_MISSING_TEXT;
+      reason = "Resolution time missing – penalty not calculated";
+      if(!resRaw) notes.push("Resolve date/time is blank – ticket may still be open or not yet updated");
+      else if(!resDate) notes.push(`Resolve date/time could not be read ("${resRaw}")`);
+      if(!repRaw) notes.push("Reported date/time is blank");
+      else if(!repDate) notes.push(`Reported date/time could not be read ("${repRaw}")`);
+    } else {
+      tatMs = resDate.getTime() - repDate.getTime();
+      if(tatMs < 0){
+        status = "pending"; tatMs = null; hoursText = PEN_INVALID_TEXT;
+        reason = "Resolution time invalid (resolved before it was reported) – penalty not calculated";
+        notes.push("Resolve date/time is earlier than the reported date/time – please verify the entry");
+      } else {
+        hoursNum = Math.round((tatMs / 3600000) * 10000) / 10000;
+        if(tatMs > PEN_LIMIT_MS){
+          status = "penalty";
+          reason = `Resolution time ${penFmtDur(tatMs)} (${hoursNum.toFixed(2)} h) is more than the 4-hour limit`;
+        } else {
+          status = "none";
+          reason = tatMs === PEN_LIMIT_MS
+            ? "Resolution time is exactly 4h 00m 00s – treated as No Penalty (4 hours or less)"
+            : `Resolution time ${penFmtDur(tatMs)} (${hoursNum.toFixed(2)} h) is within the 4-hour limit`;
+        }
+      }
+    }
+    if(cat.basis !== "remark") notes.push("No remark recorded – issue reason inferred from charger status only");
+    if(out.fallbackCol) notes.push(`Reported time taken from the "${out.fallbackCol}" column`);
+    if(dupNote) notes.push(dupNote);
+
+    out.records.push({ srcRow, chargerId, chargerKey, site, repRaw, resRaw, repDate, resDate, issueDesc, remarkRaw,
+      category: cat.cat, basis: cat.basis, status, statusText: status === "penalty" ? PEN_STATUS_PENALTY : status === "none" ? PEN_STATUS_NONE : PEN_STATUS_PENDING,
+      tatMs, hoursNum, hoursText, reason, notes: notes.join("; ") });
+    out.counts[status]++;
+  });
+
+  // ---- per charger ----
+  const byCh = new Map();
+  out.records.forEach(r => {
+    let c = byCh.get(r.chargerKey);
+    if(!c){ c = { id: r.chargerId, sites: new Map(), total: 0, cats: new Map(), within: 0, over: 0, missing: 0, totalMs: 0, measurable: 0 }; byCh.set(r.chargerKey, c); }
+    c.total++;
+    c.sites.set(r.site, (c.sites.get(r.site) || 0) + 1);
+    c.cats.set(r.category, (c.cats.get(r.category) || 0) + 1);
+    if(r.status === "penalty") c.over++; else if(r.status === "none") c.within++; else c.missing++;
+    if(r.tatMs != null){ c.totalMs += r.tatMs; c.measurable++; }
+  });
+  out.chargers = Array.from(byCh.values()).map(c => {
+    const cats = Array.from(c.cats.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+    const top = cats[0];
+    const repeated = top[1] > 1;
+    const site = Array.from(c.sites.entries()).sort((a, b) => b[1] - a[1])[0][0];
+    return {
+      id: c.id, site, total: c.total, within: c.within, over: c.over, missing: c.missing,
+      mostRepeated: repeated ? top[0] : (c.total > 1 ? "No single issue repeated" : top[0]),
+      mostRepeatedCount: top[1],
+      others: cats.filter(x => !(repeated && x[0] === top[0])).map(x => `${x[0]} (${x[1]})`).join("; ") || "—",
+      avgHours: c.measurable ? c.totalMs / c.measurable / 3600000 : null,
+      totalHours: c.measurable ? c.totalMs / 3600000 : null,
+      repeatStatus: c.total > 1 ? `Repeated (${c.total} issues)` : "Single issue",
+      performance: penPerformance(c.within, c.over),
+      cats
+    };
+  }).sort((a, b) => b.total - a.total || b.over - a.over || b.missing - a.missing || a.id.localeCompare(b.id));
+  out.chargers.forEach(c => { c.rank = 1 + out.chargers.filter(o => o.total > c.total).length; });
+
+  // ---- per reason ----
+  const rs = new Map();
+  out.records.forEach(r => {
+    if(!rs.has(r.category)) rs.set(r.category, { name: r.category, total: 0, penalty: 0, none: 0, pending: 0 });
+    const x = rs.get(r.category); x.total++; x[r.status]++;
+  });
+  out.reasons = Array.from(rs.values()).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
+  return out;
+}
+
+// ---------------- on-screen report ----------------
+let penAnalysis = null;
+let penView = "penalty";
+const penCharts = {};
+
+function penChartConfigs(a, paper){
+  const tick = paper ? "#3A4A44" : "#7C948C";
+  const grid = paper ? "#E3EAE6" : "rgba(32,48,42,.6)";
+  const font = { family: paper ? "Calibri, Arial, sans-serif" : "IBM Plex Mono", size: paper ? 11 : 10 };
+  const bgPlugin = paper ? [{ id: "paperBg", beforeDraw(chart){
+    const c = chart.ctx; c.save(); c.globalCompositeOperation = "destination-over"; c.fillStyle = "#FFFFFF"; c.fillRect(0, 0, chart.width, chart.height); c.restore();
+  } }] : [];
+  const base = { responsive: !paper, maintainAspectRatio: false, animation: false };
+  const title = txt => paper ? { display: true, text: txt, color: "#16231D", font: { size: 14, weight: "bold" } } : { display: false };
+  const legend = pos => ({ display: true, position: pos, labels: { color: tick, font } });
+  const axis = extra => Object.assign({ ticks: { color: tick, font }, grid: { color: grid } }, extra || {});
+  const countTicks = { color: tick, font, precision: 0 };
+  const top10 = a.chargers.slice(0, 10), top15 = a.chargers.slice(0, 15), reasons = a.reasons.slice(0, 10);
+  return {
+    donut: { type: "doughnut", plugins: bgPlugin,
+      data: { labels: ["Penalty Applicable", "No Penalty", "Pending Verification"],
+        datasets: [{ data: [a.counts.penalty, a.counts.none, a.counts.pending], backgroundColor: ["#E2645A", "#3ECF8E", "#F2A93B"], borderColor: paper ? "#FFFFFF" : "#101B18", borderWidth: 2 }] },
+      options: Object.assign({}, base, { cutout: "58%", plugins: { legend: legend("right"), title: title("Penalty vs No Penalty vs Pending Verification") } }) },
+    top: { type: "bar", plugins: bgPlugin,
+      data: { labels: top10.map(c => c.id), datasets: [{ label: "Issues reported", data: top10.map(c => c.total), backgroundColor: "#5FB6E8", borderRadius: 4, maxBarThickness: 22 }] },
+      options: Object.assign({}, base, { indexAxis: "y", plugins: { legend: { display: false }, title: title("Top 10 Chargers with Repeated Issues") },
+        scales: { x: axis({ beginAtZero: true, ticks: countTicks }), y: axis({ grid: { display: false } }) } }) },
+    reasons: { type: "bar", plugins: bgPlugin,
+      data: { labels: reasons.map(r => r.name), datasets: [{ label: "Issues", data: reasons.map(r => r.total), backgroundColor: "#B98CE0", borderRadius: 4, maxBarThickness: 22 }] },
+      options: Object.assign({}, base, { indexAxis: "y", plugins: { legend: { display: false }, title: title("Top Recurring Issue Reasons") },
+        scales: { x: axis({ beginAtZero: true, ticks: countTicks }), y: axis({ grid: { display: false } }) } }) },
+    perf: { type: "bar", plugins: bgPlugin,
+      data: { labels: top15.map(c => c.id), datasets: [
+        { label: "Within 4 hours", data: top15.map(c => c.within), backgroundColor: "#3ECF8E" },
+        { label: "More than 4 hours", data: top15.map(c => c.over), backgroundColor: "#E2645A" },
+        { label: "Missing / invalid", data: top15.map(c => c.missing), backgroundColor: "#F2A93B" } ] },
+      options: Object.assign({}, base, { indexAxis: "y", plugins: { legend: legend("bottom"), title: title("Charger-wise Resolution Performance (top 15 by issues)") },
+        scales: { x: axis({ stacked: true, beginAtZero: true, ticks: countTicks }), y: axis({ stacked: true, grid: { display: false } }) } }) }
+  };
+}
+
+function penRenderCharts(a){
+  const cfg = penChartConfigs(a, false);
+  [["donut", "penChartDonut"], ["top", "penChartTop"], ["reasons", "penChartReasons"], ["perf", "penChartPerf"]].forEach(([k, id]) => {
+    if(penCharts[k]) penCharts[k].destroy();
+    penCharts[k] = new Chart(document.getElementById(id).getContext("2d"), cfg[k]);
+  });
+}
+
+function penDateTimeText(d, raw){
+  return d ? tatFmtDate(d) + " " + penFmtTime(d) : (raw ? raw + " (unreadable)" : "Missing");
+}
+function penViewData(a, view){
+  const issueHeaders = ["Row #", "Charger ID", "Location / Site", "Reported", "Resolved", "Hours", "Issue Reason", "Penalty Status", "Remarks / Missing Information"];
+  const issue = r => ({
+    cells: [r.srcRow, r.chargerId, r.site, penDateTimeText(r.repDate, r.repRaw), penDateTimeText(r.resDate, r.resRaw),
+      r.hoursNum != null ? r.hoursNum.toFixed(2) : r.hoursText, r.category, r.statusText, r.notes],
+    tag: r.status === "penalty" ? "notfound" : r.status === "none" ? "resolved" : "stillopen"
+  });
+  if(view === "repeated" || view === "chargers"){
+    const list = view === "repeated" ? a.chargers.filter(c => c.total > 1) : a.chargers;
+    return { headers: ["Rank", "Charger ID", "Location / Site", "Issues", "Most Repeated Issue", "Times", "Avg Hours", "≤ 4 h", "> 4 h", "Missing", "Performance"],
+      rows: list.map(c => ({ cells: [c.rank, c.id, c.site, c.total, c.mostRepeated, c.mostRepeatedCount, c.avgHours == null ? "N/A" : c.avgHours.toFixed(2), c.within, c.over, c.missing, c.performance],
+        tag: c.performance === "Good" ? "resolved" : c.performance === "Critical" ? "notfound" : c.performance === "Pending Verification" ? "" : "stillopen" })), tagCol: 10 };
+  }
+  const pick = { penalty: r => r.status === "penalty", none: r => r.status === "none", missing: r => r.status === "pending", all: () => true }[view] || (() => true);
+  return { headers: issueHeaders, rows: a.records.filter(pick).map(issue), tagCol: 7 };
+}
+
+function penCurrentRows(){
+  if(!penAnalysis) return { headers: [], rows: [], tagCol: -1 };
+  const data = penViewData(penAnalysis, penView);
+  const q = (document.getElementById("penSearch").value || "").trim().toLowerCase();
+  if(q) data.rows = data.rows.filter(r => r.cells.some(c => String(c).toLowerCase().includes(q)));
+  return data;
+}
+
+function penRenderTable(){
+  const head = document.getElementById("penHead"), body = document.getElementById("penBody"), count = document.getElementById("penCount");
+  if(!penAnalysis || penAnalysis.noComplaintCol){ head.innerHTML = ""; body.innerHTML = ""; count.textContent = ""; return; }
+  const data = penCurrentRows();
+  head.innerHTML = "<tr>" + data.headers.map(h => `<th>${escapeHtml(h)}</th>`).join("") + "</tr>";
+  const shown = data.rows.slice(0, 500);
+  body.innerHTML = shown.length ? shown.map(r => "<tr>" + r.cells.map((c, i) =>
+    (i === data.tagCol && r.tag) ? `<td><span class="tag ${r.tag}">${escapeHtml(c)}</span></td>` : `<td>${escapeHtml(c)}</td>`).join("") + "</tr>").join("")
+    : `<tr><td colspan="${data.headers.length}" style="color:var(--muted)">Nothing to show for this view.</td></tr>`;
+  count.textContent = `Showing ${shown.length} of ${data.rows.length}` + (data.rows.length > 500 ? " — first 500 shown; the Excel workbook contains everything" : "");
+  document.querySelectorAll("#penTabs .pen-tab").forEach(b => b.classList.toggle("active", b.dataset.view === penView));
+}
+
+function renderPenaltyReport(){
+  const sec = document.getElementById("penSection");
+  if(!sec || !masterRows || !reportCols) return;
+  const a = penAnalysis = buildPenaltyAnalysis();
+  const note = document.getElementById("penNote");
+  if(a.noComplaintCol){
+    note.textContent = "⚠ Couldn't find a reported date/time column (Complaint Date & Time, Report Date & Time or Last Heartbeat) in your sheet, so resolution time can't be calculated.";
+    ["penKpiChargers","penKpiIssues","penKpiPenalty","penKpiNone","penKpiPending"].forEach(id => document.getElementById(id).textContent = "0");
+    penRenderTable();
+    return;
+  }
+  const parts = [`${a.records.length} issue(s) across ${a.chargers.length} charger(s) analysed`];
+  if(a.fallbackCol) parts.push(`reported time read from your "${a.fallbackCol}" column`);
+  if(a.blankRows) parts.push(`${a.blankRows} completely blank row(s) ignored`);
+  if(a.duplicates.length) parts.push(`${a.duplicates.length} exact duplicate row(s) listed once`);
+  if(a.partialDupes) parts.push(`${a.partialDupes} possible duplicate(s) flagged for checking`);
+  note.textContent = parts.join(" · ");
+  document.getElementById("penKpiChargers").textContent = a.chargers.length;
+  document.getElementById("penKpiIssues").textContent = a.records.length;
+  document.getElementById("penKpiPenalty").textContent = a.counts.penalty;
+  document.getElementById("penKpiNone").textContent = a.counts.none;
+  document.getElementById("penKpiPending").textContent = a.counts.pending;
+  penRenderCharts(a);
+  penRenderTable();
+}
+
+document.querySelectorAll("#penTabs .pen-tab").forEach(b => b.addEventListener("click", () => { penView = b.dataset.view; penRenderTable(); }));
+const penSearchEl = document.getElementById("penSearch");
+if(penSearchEl) penSearchEl.addEventListener("input", penRenderTable);
+
+const penCsvBtn = document.getElementById("penCsvBtn");
+if(penCsvBtn) penCsvBtn.addEventListener("click", () => {
+  if(!penAnalysis || penAnalysis.noComplaintCol){ alert("Load your Main Tracker sheet first."); return; }
+  const data = penCurrentRows();
+  const lines = [tatCsvLine(data.headers)].concat(data.rows.map(r => tatCsvLine(r.cells)));
+  tatDownload(new Blob(["\ufeff" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" }), `Charger_Penalty_${penView}_${tatStamp()}.csv`);
+});
+
+const penRulesBox = document.getElementById("penRulesList");
+if(penRulesBox){
+  penRulesBox.innerHTML = PEN_RULES.map((r, i) => `<li><b>${i + 1}. ${escapeHtml(r.name)}</b> — keywords: ${escapeHtml(r.hint)}</li>`).join("");
+}
+
+// ---------------- Excel workbook (8 sheets) ----------------
+const PEN_C = { navy: "FF0E3B43", head: "FF1F5F6B", zebra: "FFF2F7F5", line: "FFD0DAD6", grey: "FF5F7570", ink: "FF16231D",
+                soft: "FFEAF3F0", red: "FFC0392B", green: "FF1B9E64", amber: "FFC9820A", total: "FFDCEBE6" };
+const penSolid = argb => ({ type: "pattern", pattern: "solid", fgColor: { argb } });
+const penBox = () => { const t = { style: "thin", color: { argb: PEN_C.line } }; return { top: t, left: t, bottom: t, right: t }; };
+function penCol(n){ let s = ""; while(n > 0){ const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; }
+
+function penBanner(ws, row, ncols, text, o){
+  ws.mergeCells(row, 1, row, ncols);
+  const c = ws.getCell(row, 1);
+  c.value = text;
+  c.font = { name: "Calibri", size: o.size, bold: !!o.bold, italic: !!o.italic, color: { argb: o.color } };
+  if(o.fill) c.fill = penSolid(o.fill);
+  c.alignment = { vertical: "middle", horizontal: "left", indent: 1, wrapText: !!o.wrap };
+  ws.getRow(row).height = o.height;
+}
+
+function penWriteRows(ws, startRow, rows, o){
+  let r = startRow;
+  const box = penBox();
+  rows.forEach((row, idx) => {
+    row.forEach((v, i) => {
+      const cell = ws.getCell(r, i + 1);
+      cell.value = v === undefined ? "" : v;
+      const fmt = o.numFmts && o.numFmts[i + 1];
+      if(fmt) cell.numFmt = fmt;
+      const wrap = o.wrap && o.wrap.includes(i + 1);
+      cell.font = { name: "Calibri", size: 10, color: { argb: PEN_C.ink } };
+      cell.alignment = { vertical: "top", horizontal: (o.left && o.left.includes(i + 1)) || wrap ? "left" : "center", wrapText: !!wrap };
+      cell.border = box;
+      cell.fill = penSolid(idx % 2 ? PEN_C.zebra : "FFFFFFFF");
+    });
+    r++;
+  });
+  return r;
+}
+
+function penHeaderRow(ws, row, headers){
+  const box = penBox();
+  headers.forEach((h, i) => {
+    const c = ws.getCell(row, i + 1);
+    c.value = h;
+    c.font = { name: "Calibri", size: 10, bold: true, color: { argb: "FFFFFFFF" } };
+    c.fill = penSolid(PEN_C.head);
+    c.alignment = { vertical: "middle", horizontal: "center", wrapText: true };
+    c.border = box;
+  });
+  ws.getRow(row).height = 34;
+}
+
+function penCF(ws, ref, rules){
+  ws.addConditionalFormatting({ ref, rules: rules.map((r, i) => ({
+    type: "expression", priority: i + 1, formulae: [r.f],
+    style: { fill: { type: "pattern", pattern: "solid", bgColor: { argb: r.bg } }, font: { color: { argb: r.fg }, bold: true } }
+  })) });
+}
+
+function penAddTableSheet(wb, spec, generated){
+  const ws = wb.addWorksheet(spec.name, {
+    views: [{ state: "frozen", ySplit: 4, showGridLines: false }],
+    properties: { tabColor: { argb: spec.tab || PEN_C.head } },
+    pageSetup: { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9, printTitlesRow: "4:4" }
+  });
+  ws.columns = spec.widths.map(w => ({ width: w }));
+  const n = spec.headers.length;
+  penBanner(ws, 1, n, spec.title, { size: 16, bold: true, color: "FFFFFFFF", fill: PEN_C.navy, height: 32 });
+  penBanner(ws, 2, n, `Generated ${generated}  ·  ${spec.rows.length} record(s)  ·  Source: Main Tracker (read-only)`, { size: 10, italic: true, color: PEN_C.grey, fill: PEN_C.soft, height: 20 });
+  penBanner(ws, 3, n, spec.note || "", { size: 10, color: PEN_C.ink, height: spec.note ? 30 : 8, wrap: true });
+  penHeaderRow(ws, 4, spec.headers);
+  let last = 4;
+  if(spec.rows.length){
+    last = penWriteRows(ws, 5, spec.rows, spec) - 1;
+  } else {
+    ws.mergeCells(5, 1, 5, n);
+    const c = ws.getCell(5, 1);
+    c.value = "No records in this category.";
+    c.font = { name: "Calibri", size: 11, italic: true, color: { argb: PEN_C.grey } };
+    c.alignment = { horizontal: "center" };
+    last = 5;
+  }
+  ws.autoFilter = { from: { row: 4, column: 1 }, to: { row: Math.max(last, 4), column: n } };
+  const lastRef = Math.max(last, 5);
+  if(spec.statusCol){
+    const L = penCol(spec.statusCol);
+    penCF(ws, `${L}5:${L}${lastRef}`, [
+      { f: `$${L}5="${PEN_STATUS_PENALTY}"`, bg: "FFFADAD6", fg: "FF9C1C10" },
+      { f: `$${L}5="${PEN_STATUS_NONE}"`, bg: "FFD9F2E4", fg: "FF16714A" },
+      { f: `LEFT($${L}5,7)="Pending"`, bg: "FFFCEFD6", fg: "FF9A6300" }
+    ]);
+  }
+  if(spec.hoursCol){
+    const L = penCol(spec.hoursCol);
+    penCF(ws, `${L}5:${L}${lastRef}`, [
+      { f: `AND(ISNUMBER($${L}5),$${L}5>4)`, bg: "FFFADAD6", fg: "FF9C1C10" },
+      { f: `ISTEXT($${L}5)`, bg: "FFFCEFD6", fg: "FF9A6300" }
+    ]);
+  }
+  if(spec.perfCol){
+    const L = penCol(spec.perfCol);
+    penCF(ws, `${L}5:${L}${lastRef}`, [
+      { f: `$${L}5="Critical"`, bg: "FFFADAD6", fg: "FF9C1C10" },
+      { f: `$${L}5="Poor"`, bg: "FFFBE3CC", fg: "FF9A4B00" },
+      { f: `$${L}5="Fair"`, bg: "FFFCEFD6", fg: "FF9A6300" },
+      { f: `$${L}5="Good"`, bg: "FFD9F2E4", fg: "FF16714A" },
+      { f: `$${L}5="Pending Verification"`, bg: "FFE6E9E8", fg: "FF4A5753" }
+    ]);
+  }
+  return ws;
+}
+
+// ---- row builders shared by the styled workbook and the plain fallback ----
+const PEN_ISSUE_HEADERS = ["Serial Number", "Charger ID", "Location / Site Name", "Issue Reported Date", "Issue Reported Time", "Issue Description",
+  "Original Main Tracker Remarks", "Categorised Issue Reason", "Issue Resolved Date", "Issue Resolved Time", "Total Resolution Time (Hours)",
+  "Penalty Status", "Penalty Reason", "Remarks / Missing Information", "Main Tracker Row #"];
+const PEN_ISSUE_WIDTHS = [9, 18, 34, 15, 14, 34, 34, 32, 15, 14, 16, 30, 46, 46, 13];
+const PEN_ISSUE_FMTS = { 4: "dd-mmm-yyyy", 5: "hh:mm:ss AM/PM", 9: "dd-mmm-yyyy", 10: "hh:mm:ss AM/PM", 11: "0.00" };
+
+function penIssueRows(list, xl){
+  return list.map((r, i) => {
+    const rd = r.repDate, sd = r.resDate;
+    return [i + 1, r.chargerId, r.site,
+      rd ? (xl ? penXlDate(rd) : tatFmtDate(rd)) : (r.repRaw ? r.repRaw + " (unreadable)" : "Missing"),
+      rd ? (xl ? penXlTime(rd) : penFmtTime(rd)) : "—",
+      r.issueDesc, r.remarkRaw, r.category,
+      sd ? (xl ? penXlDate(sd) : tatFmtDate(sd)) : (r.resRaw ? r.resRaw + " (unreadable)" : "Missing"),
+      sd ? (xl ? penXlTime(sd) : penFmtTime(sd)) : "—",
+      r.hoursNum != null ? r.hoursNum : r.hoursText,
+      r.statusText, r.reason, r.notes, r.srcRow];
+  });
+}
+
+const PEN_CH_HEADERS = ["Rank", "Charger ID", "Location / Site Name", "Total Issues", "Most Repeated Issue", "Repeated Occurrences", "Other Issue Reasons",
+  "Within 4 Hours", "More Than 4 Hours", "Missing / Invalid Resolution Time", "Average Resolution Time (Hours)", "Total Resolution Time (Hours)",
+  "Repeat Status", "Overall Charger Performance"];
+const PEN_CH_WIDTHS = [8, 18, 34, 10, 34, 12, 54, 12, 12, 16, 16, 16, 20, 20];
+function penChargerRows(list){
+  return list.map(c => [c.rank, c.id, c.site, c.total, c.mostRepeated, c.mostRepeatedCount, c.others, c.within, c.over, c.missing,
+    c.avgHours == null ? "N/A" : Math.round(c.avgHours * 100) / 100, c.totalHours == null ? "N/A" : Math.round(c.totalHours * 100) / 100,
+    c.repeatStatus, c.performance]);
+}
+
+function penChartImages(a){
+  const cfgs = penChartConfigs(a, true);
+  const sizes = { donut: [500, 330], top: [500, 350], reasons: [500, 350], perf: [500, 380] };
+  const out = {};
+  Object.keys(cfgs).forEach(k => {
+    try{
+      const cv = document.createElement("canvas");
+      cv.width = sizes[k][0]; cv.height = sizes[k][1];
+      const ch = new Chart(cv.getContext("2d"), cfgs[k]);
+      const url = cv.toDataURL("image/png");
+      ch.destroy();
+      if(url && url.indexOf("data:image/png;base64,") === 0) out[k] = { url, w: sizes[k][0], h: sizes[k][1] };
+    }catch(e){ /* chart pictures are optional */ }
+  });
+  return out;
+}
+
+function penAddDashboard(wb, a, generated){
+  const ws = wb.addWorksheet("Dashboard", {
+    views: [{ showGridLines: false }],
+    properties: { tabColor: { argb: PEN_C.navy } },
+    pageSetup: { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 }
+  });
+  ws.columns = [34, 16, 30, 16, 34, 16, 16, 22].map(w => ({ width: w }));
+  const box = penBox();
+  let r = 1;
+  penBanner(ws, r++, 8, "Charger Issue Analysis & Penalty Report — Management Dashboard", { size: 18, bold: true, color: "FFFFFFFF", fill: PEN_C.navy, height: 38 });
+  penBanner(ws, r++, 8, `4-Hour Resolution Rule  ·  Generated ${generated}  ·  Source: Main Tracker (read-only, never modified)`, { size: 10, italic: true, color: PEN_C.grey, fill: PEN_C.soft, height: 20 });
+  r++;
+
+  const section = text => {
+    ws.mergeCells(r, 1, r, 8);
+    for(let i = 1; i <= 8; i++) ws.getCell(r, i).border = { bottom: { style: "medium", color: { argb: PEN_C.head } } };
+    const c = ws.getCell(r, 1);
+    c.value = text;
+    c.font = { name: "Calibri", size: 12, bold: true, color: { argb: PEN_C.head } };
+    ws.getRow(r).height = 22; r++;
+  };
+  const table = (headers, rows, o) => {
+    penHeaderRow(ws, r, headers);
+    const hdrRow = r; r++;
+    const first = r;
+    r = penWriteRows(ws, r, rows, o || {});
+    return { hdrRow, first, last: r - 1 };
+  };
+
+  // KPI band
+  section("KEY NUMBERS");
+  const kpis = [
+    ["Total Chargers Analysed", a.chargers.length, "FFE3F0FB"],
+    ["Total Issues Reported", a.records.length, "FFEDE3F7"],
+    ["Penalty Applicable (> 4 h)", a.counts.penalty, "FFFADAD6"],
+    ["No Penalty (≤ 4 h)", a.counts.none, "FFD9F2E4"],
+    ["Missing / Invalid Resolution Time", a.counts.pending, "FFFCEFD6"]
+  ];
+  kpis.forEach((k, i) => {
+    const lab = ws.getCell(r, i + 1), val = ws.getCell(r + 1, i + 1);
+    lab.value = k[0]; lab.font = { name: "Calibri", size: 10, bold: true, color: { argb: PEN_C.grey } };
+    val.value = k[1]; val.font = { name: "Calibri", size: 22, bold: true, color: { argb: PEN_C.ink } };
+    [lab, val].forEach(x => { x.fill = penSolid(k[2]); x.alignment = { vertical: "middle", horizontal: "center", wrapText: true }; x.border = box; });
+  });
+  ws.getRow(r).height = 30; ws.getRow(r + 1).height = 40; r += 3;
+
+  // charts
+  const imgs = penChartImages(a);
+  if(Object.keys(imgs).length){
+    section("CHARTS");
+    const place = (k, col) => {
+      if(!imgs[k]) return;
+      const id = wb.addImage({ base64: imgs[k].url, extension: "png" });
+      ws.addImage(id, { tl: { col, row: r - 1 }, ext: { width: imgs[k].w, height: imgs[k].h } });
+    };
+    place("donut", 0.05); place("top", 3.3);
+    r += Math.ceil(Math.max((imgs.donut || {}).h || 0, (imgs.top || {}).h || 0) / 20) + 1;
+    place("reasons", 0.05); place("perf", 3.3);
+    r += Math.ceil(Math.max((imgs.reasons || {}).h || 0, (imgs.perf || {}).h || 0) / 20) + 1;
+  }
+
+  // penalty vs no penalty
+  section("PENALTY vs NO PENALTY");
+  const totalIssues = a.records.length || 1;
+  const pct = n => n / totalIssues;
+  table(["Penalty Status", "Cases", "% of All Issues"], [
+    [PEN_STATUS_PENALTY, a.counts.penalty, pct(a.counts.penalty)],
+    [PEN_STATUS_NONE, a.counts.none, pct(a.counts.none)],
+    [PEN_STATUS_PENDING, a.counts.pending, pct(a.counts.pending)],
+    ["Total", a.records.length, a.records.length ? 1 : 0]
+  ], { numFmts: { 3: "0.0%" }, left: [1] });
+  r++;
+
+  // top 10 chargers
+  section("TOP 10 CHARGERS WITH REPEATED ISSUES");
+  const top = a.chargers.slice(0, 10);
+  const t2 = table(["Charger ID", "Rank", "Location / Site Name", "Total Issues", "Most Repeated Issue", "More Than 4 Hours", "Missing / Invalid", "Overall Performance"],
+    top.map(c => [c.id, c.rank, c.site, c.total, c.mostRepeated, c.over, c.missing, c.performance]), { left: [1, 3, 5] });
+  if(top.length) penCF(ws, `H${t2.first}:H${t2.last}`, [
+    { f: `$H${t2.first}="Critical"`, bg: "FFFADAD6", fg: "FF9C1C10" }, { f: `$H${t2.first}="Poor"`, bg: "FFFBE3CC", fg: "FF9A4B00" },
+    { f: `$H${t2.first}="Fair"`, bg: "FFFCEFD6", fg: "FF9A6300" }, { f: `$H${t2.first}="Good"`, bg: "FFD9F2E4", fg: "FF16714A" } ]);
+  r++;
+
+  // reasons (pivot-style)
+  section("TOP RECURRING ISSUE REASONS  (pivot-style summary)");
+  table(["Issue Reason", "Issues", "% of All Issues", "Penalty Applicable", "No Penalty", "Pending Verification"],
+    a.reasons.map(x => [x.name, x.total, x.total / totalIssues, x.penalty, x.none, x.pending]), { numFmts: { 3: "0.0%" }, left: [1] });
+  r++;
+
+  // charger-wise performance
+  section("CHARGER-WISE RESOLUTION PERFORMANCE  (top 15 by issues)");
+  const t4 = table(["Charger ID", "Within 4 Hours", "More Than 4 Hours", "Missing / Invalid", "On-time % (of measurable)", "Overall Performance"],
+    a.chargers.slice(0, 15).map(c => [c.id, c.within, c.over, c.missing, (c.within + c.over) ? c.within / (c.within + c.over) : "N/A", c.performance]), { numFmts: { 5: "0.0%" }, left: [1] });
+  if(a.chargers.length) penCF(ws, `F${t4.first}:F${t4.last}`, [
+    { f: `$F${t4.first}="Critical"`, bg: "FFFADAD6", fg: "FF9C1C10" }, { f: `$F${t4.first}="Poor"`, bg: "FFFBE3CC", fg: "FF9A4B00" },
+    { f: `$F${t4.first}="Fair"`, bg: "FFFCEFD6", fg: "FF9A6300" }, { f: `$F${t4.first}="Good"`, bg: "FFD9F2E4", fg: "FF16714A" } ]);
+  r++;
+
+  // audit notes
+  section("AUDIT NOTES & ASSUMPTIONS");
+  const notes = [
+    ["Penalty rule", "More than 4 hours = Penalty Applicable. 4 hours or less (exactly 4h 00m 00s included) = No Penalty."],
+    ["Missing / invalid time", "Blank, unreadable or negative resolution times are marked 'Pending Verification – Penalty Not Calculated'. Nothing is assumed or filled in."],
+    ["Resolution time", "Resolve date/time minus reported date/time" + (a.fallbackCol ? ` (reported time taken from the "${a.fallbackCol}" column)` : "") + "."],
+    ["Issue reasons", "Assigned by keyword matching on the original remark (rules are listed on the Reports page). Remarks that match no rule are 'Other / Needs Review'. Blank or resolution-only remarks use the charger status instead and are flagged."],
+    ["Performance rating", "On-time % = within 4 h ÷ (within + more than 4 h): Good ≥ 90%, Fair 75–89.9%, Poor 50–74.9%, Critical < 50%. Chargers with no measurable case = Pending Verification."],
+    ["Audit trail", "Every line carries 'Main Tracker Row #' (position in the sheet, header = row 1). The 'Main Tracker Data' sheet is a read-only copy of the source."],
+    ["Blank rows ignored", a.blankRows],
+    ["Exact duplicate rows (listed once)", a.duplicates.length ? a.duplicates.slice(0, 25).map(d => `row ${d.row} = row ${d.of} (${d.chargerId})`).join("; ") + (a.duplicates.length > 25 ? ` … and ${a.duplicates.length - 25} more` : "") : 0],
+    ["Possible duplicates flagged", a.partialDupes],
+    ["Pivot tables / charts", "Charts are pictures and the reason summary is a pivot-style table; use the filters on each sheet to slice the data further."]
+  ];
+  notes.forEach(n => {
+    ws.getCell(r, 1).value = n[0]; ws.getCell(r, 1).font = { name: "Calibri", size: 10, bold: true, color: { argb: PEN_C.ink } };
+    ws.getCell(r, 1).alignment = { vertical: "top", wrapText: true };
+    ws.mergeCells(r, 2, r, 8);
+    ws.getCell(r, 2).value = n[1]; ws.getCell(r, 2).font = { name: "Calibri", size: 10, color: { argb: PEN_C.ink } };
+    ws.getCell(r, 2).alignment = { vertical: "top", horizontal: "left", wrapText: true };
+    ws.getRow(r).height = String(n[1]).length > 110 ? 44 : 22;
+    r++;
+  });
+  return ws;
+}
+
+async function penBuildWorkbook(a){
+  const generated = fmtNow();
+  const wb = new ExcelJS.Workbook();
+  wb.creator = "EV Charger Auto-Resolver"; wb.created = new Date();
+  penAddDashboard(wb, a, generated);
+
+  // Main Tracker Data — read-only copy of the source rows (blank rows omitted, row numbers preserved)
+  const origHeaders = masterRows.length ? Object.keys(masterRows[0]) : [];
+  const srcRows = [];
+  masterRows.forEach((row, idx) => {
+    if(Object.values(row).every(v => isBlank(v))) return;
+    srcRows.push([idx + 2].concat(origHeaders.map(h => row[h] === undefined ? "" : row[h])));
+  });
+  penAddTableSheet(wb, {
+    name: "Main Tracker Data", title: "Main Tracker Data — Complete Source Data (read-only copy)", tab: "FF6B7C76",
+    note: `Exactly as loaded from the Main Tracker. ${a.blankRows} completely blank row(s) omitted; 'Main Tracker Row #' keeps the original row positions.`,
+    headers: ["Main Tracker Row #"].concat(origHeaders.map((h, i) => h === "" ? `(blank column ${i + 1})` : h)),
+    widths: [14].concat(origHeaders.map(() => 18)), rows: srcRows, left: []
+  }, generated);
+
+  const by = f => a.records.filter(f);
+  const issueSpec = (name, title, tab, list, note) => ({
+    name, title, tab, note, headers: PEN_ISSUE_HEADERS, widths: PEN_ISSUE_WIDTHS, rows: penIssueRows(list, true),
+    numFmts: PEN_ISSUE_FMTS, wrap: [3, 6, 7, 13, 14], left: [2, 8, 12], statusCol: 12, hoursCol: 11
+  });
+  penAddTableSheet(wb, { name: "Charger-Wise Analysis", title: "Charger-Wise Analysis — All Chargers", tab: "FF1F5F6B",
+    note: "Every charger in the Main Tracker, ranked by number of issues (ties share a rank). Average / total hours use only cases with a valid resolution time.",
+    headers: PEN_CH_HEADERS, widths: PEN_CH_WIDTHS, rows: penChargerRows(a.chargers), numFmts: { 11: "0.00", 12: "0.00" }, wrap: [3, 5, 7], left: [2], perfCol: 14 }, generated);
+  penAddTableSheet(wb, issueSpec("Detailed Issue Analysis", "Detailed Issue Analysis — Every Issue", "FF1F5F6B", a.records,
+    "Every unique issue record with its original remark, categorised reason and penalty decision. Exact duplicate rows are listed once (see Dashboard notes)."), generated);
+  penAddTableSheet(wb, issueSpec("Penalty Sheet", "Penalty Sheet — Resolution Time More Than 4 Hours", "FFC0392B", by(r => r.status === "penalty"),
+    "Penalty Applicable: resolution time is strictly more than 4 hours."), generated);
+  penAddTableSheet(wb, issueSpec("No Penalty Sheet", "No Penalty Sheet — Resolved Within 4 Hours", "FF1B9E64", by(r => r.status === "none"),
+    "No Penalty: resolution time is 4 hours or less (exactly 4 hours is treated as No Penalty)."), generated);
+  penAddTableSheet(wb, issueSpec("Missing Resolution Data", "Missing Resolution Data — Pending Verification", "FFC9820A", by(r => r.status === "pending"),
+    "Resolution time is missing, unreadable or invalid. Penalty is NOT calculated for these cases — they need verification."), generated);
+  penAddTableSheet(wb, { name: "Repeated Issue Summary", title: "Repeated Issue Summary — Chargers with 2 or More Issues", tab: "FF7A5BA8",
+    note: "Chargers with recurring problems, ranked from most to fewest issues.",
+    headers: PEN_CH_HEADERS, widths: PEN_CH_WIDTHS, rows: penChargerRows(a.chargers.filter(c => c.total > 1)), numFmts: { 11: "0.00", 12: "0.00" }, wrap: [3, 5, 7], left: [2], perfCol: 14 }, generated);
+  return wb.xlsx.writeBuffer();
+}
+
+function penBuildFallbackWorkbook(a){
+  const wb = XLSX.utils.book_new();
+  const add = (name, headers, rows) => XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([headers].concat(rows)), name);
+  add("Dashboard", ["Measure", "Value"], [["Total chargers analysed", a.chargers.length], ["Total issues reported", a.records.length],
+    ["Penalty applicable", a.counts.penalty], ["No penalty", a.counts.none], ["Missing / invalid resolution time", a.counts.pending]]);
+  const origHeaders = masterRows.length ? Object.keys(masterRows[0]) : [];
+  const srcRows = [];
+  masterRows.forEach((row, idx) => { if(!Object.values(row).every(v => isBlank(v))) srcRows.push([idx + 2].concat(origHeaders.map(h => row[h] === undefined ? "" : row[h]))); });
+  add("Main Tracker Data", ["Main Tracker Row #"].concat(origHeaders), srcRows);
+  add("Charger-Wise Analysis", PEN_CH_HEADERS, penChargerRows(a.chargers));
+  add("Detailed Issue Analysis", PEN_ISSUE_HEADERS, penIssueRows(a.records, false));
+  add("Penalty Sheet", PEN_ISSUE_HEADERS, penIssueRows(a.records.filter(r => r.status === "penalty"), false));
+  add("No Penalty Sheet", PEN_ISSUE_HEADERS, penIssueRows(a.records.filter(r => r.status === "none"), false));
+  add("Missing Resolution Data", PEN_ISSUE_HEADERS, penIssueRows(a.records.filter(r => r.status === "pending"), false));
+  add("Repeated Issue Summary", PEN_CH_HEADERS, penChargerRows(a.chargers.filter(c => c.total > 1)));
+  return wb;
+}
+
+const penXlsxBtn = document.getElementById("penXlsxBtn");
+if(penXlsxBtn) penXlsxBtn.addEventListener("click", async () => {
+  if(!penAnalysis || penAnalysis.noComplaintCol){ alert("Load your Main Tracker sheet first."); return; }
+  const label = penXlsxBtn.textContent;
+  penXlsxBtn.disabled = true; penXlsxBtn.textContent = "Building workbook…";
+  try{
+    await new Promise(r => setTimeout(r, 30)); // let the button text repaint
+    if(typeof ExcelJS !== "undefined"){
+      const buf = await penBuildWorkbook(penAnalysis);
+      tatDownload(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), `Charger_Issue_Penalty_Analysis_${tatStamp()}.xlsx`);
+    } else {
+      XLSX.writeFile(penBuildFallbackWorkbook(penAnalysis), `Charger_Issue_Penalty_Analysis_${tatStamp()}.xlsx`);
+    }
+  }catch(err){
+    alert("Workbook export failed: " + err.message);
+  }finally{
+    penXlsxBtn.disabled = false; penXlsxBtn.textContent = label;
+  }
+});
 
 // ============================================================
 // HOW IT WORKS — collapse/expand toggle (persisted)
