@@ -799,6 +799,25 @@
           </div>
           <p class="muted-note" id="penNote" style="margin-top:12px;"></p>
 
+          <div class="tat-filters">
+            <div class="tat-filter-block">
+              <span class="tat-filter-label">📅 Select dates<small>by issue reported date</small></span>
+              <div class="preset-row" id="penPresets">
+                <button type="button" class="date-chip" data-preset="today">Today</button>
+                <button type="button" class="date-chip" data-preset="last7">Last 7 Days</button>
+                <button type="button" class="date-chip" data-preset="last30">Last 30 Days</button>
+                <button type="button" class="date-chip" data-preset="thismonth">This Month</button>
+                <button type="button" class="date-chip" data-preset="lastmonth">Last Month</button>
+                <button type="button" class="date-chip" data-preset="thisyear">This Year</button>
+                <button type="button" class="date-chip" data-preset="all">All Dates</button>
+              </div>
+              <div class="date-range">
+                <input type="date" id="penFrom" aria-label="From date"> <span>to</span> <input type="date" id="penTo" aria-label="To date">
+              </div>
+            </div>
+          </div>
+          <p class="muted-note" id="penFilterSummary" style="margin-top:12px; color:var(--accent-ink);"></p>
+
           <div class="topstats" style="grid-template-columns:repeat(5,1fr); margin:18px 0;">
             <div class="tcard c-blue"><div class="ic">🔌</div><div><div class="lbl">Chargers Analysed</div><div class="num" id="penKpiChargers">0</div></div></div>
             <div class="tcard c-violet"><div class="ic">🧾</div><div><div class="lbl">Issues Reported</div><div class="num" id="penKpiIssues">0</div></div></div>
@@ -2536,9 +2555,27 @@ function penPerformance(within, over){
   return p >= 90 ? "Good" : p >= 75 ? "Fair" : p >= 50 ? "Poor" : "Critical";
 }
 
-function buildPenaltyAnalysis(){
+function penReadRange(){
+  const f = document.getElementById("penFrom").value, t = document.getElementById("penTo").value;
+  let fromT = f ? new Date(f + "T00:00:00").getTime() : null;
+  let toT = t ? new Date(t + "T23:59:59.999").getTime() : null;
+  let swapped = false;
+  if(fromT !== null && toT !== null && fromT > toT){
+    fromT = new Date(t + "T00:00:00").getTime();
+    toT = new Date(f + "T23:59:59.999").getTime();
+    swapped = true;
+  }
+  return { fromT, toT, swapped, active: fromT !== null || toT !== null };
+}
+function penRangeText(r){
+  return `${r.fromT !== null ? tatFmtDate(new Date(r.fromT)) : "Earliest"} to ${r.toT !== null ? tatFmtDate(new Date(r.toT)) : "Latest"}`;
+}
+
+function buildPenaltyAnalysis(range){
+  range = range || { fromT: null, toT: null, active: false };
   const out = { noComplaintCol: false, records: [], blankRows: 0, duplicates: [], partialDupes: 0, fallbackCol: null,
-                chargers: [], reasons: [], counts: { penalty: 0, none: 0, pending: 0 }, totalSourceRows: masterRows.length };
+                chargers: [], reasons: [], counts: { penalty: 0, none: 0, pending: 0 }, totalSourceRows: masterRows.length,
+                outOfRange: 0, noDateExcluded: 0, rangeText: range.active ? penRangeText(range) : "" };
   const cpCol = tatComplaintCol();
   if(!cpCol){ out.noComplaintCol = true; return out; }
   if(!reportCols.complaint_dt) out.fallbackCol = reportCols.master_hb;
@@ -2557,6 +2594,14 @@ function buildPenaltyAnalysis(){
     const site = [station, city].filter(Boolean).join(", ") || "Not recorded";
     const repRaw = penNorm(row[cpCol]), resRaw = penNorm(row[rc.resolve_dt]);
     const remarkRaw = rc.remarks ? penNorm(row[rc.remarks]) : "";
+
+    // date filter (by the date the issue was reported)
+    const repDate = repRaw ? parseDT(repRaw) : null;
+    if(range.active){
+      if(!repDate){ out.noDateExcluded++; return; }
+      const t = repDate.getTime();
+      if((range.fromT !== null && t < range.fromT) || (range.toT !== null && t > range.toT)){ out.outOfRange++; return; }
+    }
 
     // exact duplicate rows are listed once (and reported), never counted twice
     const exactKey = [chargerKey, repRaw.toLowerCase(), resRaw.toLowerCase(), remarkRaw.toLowerCase()].join("|");
@@ -2577,7 +2622,6 @@ function buildPenaltyAnalysis(){
     if(!issueDesc) issueDesc = "Not recorded in tracker";
 
     const cat = penCategorise(remarkRaw, connStatus);
-    const repDate = repRaw ? parseDT(repRaw) : null;
     const resDate = resRaw ? parseDT(resRaw) : null;
 
     const notes = [];
@@ -2751,9 +2795,16 @@ function penRenderTable(){
 function renderPenaltyReport(){
   const sec = document.getElementById("penSection");
   if(!sec || !masterRows || !reportCols) return;
-  const a = penAnalysis = buildPenaltyAnalysis();
+  const range = penReadRange();
+  const fromEl = document.getElementById("penFrom"), toEl = document.getElementById("penTo");
+  document.querySelectorAll("#penPresets .date-chip").forEach(btn => {
+    const pr = tatPresetRange(btn.dataset.preset);
+    btn.classList.toggle("active", pr[0] === fromEl.value && pr[1] === toEl.value);
+  });
+  const a = penAnalysis = buildPenaltyAnalysis(range);
   const note = document.getElementById("penNote");
   if(a.noComplaintCol){
+    document.getElementById("penFilterSummary").textContent = "";
     note.textContent = "⚠ Couldn't find a reported date/time column (Complaint Date & Time, Report Date & Time or Last Heartbeat) in your sheet, so resolution time can't be calculated.";
     ["penKpiChargers","penKpiIssues","penKpiPenalty","penKpiNone","penKpiPending"].forEach(id => document.getElementById(id).textContent = "0");
     penRenderTable();
@@ -2765,6 +2816,15 @@ function renderPenaltyReport(){
   if(a.duplicates.length) parts.push(`${a.duplicates.length} exact duplicate row(s) listed once`);
   if(a.partialDupes) parts.push(`${a.partialDupes} possible duplicate(s) flagged for checking`);
   note.textContent = parts.join(" · ");
+  const fs = document.getElementById("penFilterSummary");
+  if(range.active){
+    fs.textContent = `Showing issues reported ${a.rangeText} · ${a.records.length} issue(s) in range` +
+      (a.outOfRange ? ` · ${a.outOfRange} outside the range hidden` : "") +
+      (a.noDateExcluded ? ` · ${a.noDateExcluded} with a missing/unreadable reported date not included (they can't be placed in a date range)` : "") +
+      (range.swapped ? "  (From date was after To date, so they were swapped)" : "");
+  } else {
+    fs.textContent = "Showing all dates";
+  }
   document.getElementById("penKpiChargers").textContent = a.chargers.length;
   document.getElementById("penKpiIssues").textContent = a.records.length;
   document.getElementById("penKpiPenalty").textContent = a.counts.penalty;
@@ -2775,6 +2835,16 @@ function renderPenaltyReport(){
 }
 
 document.querySelectorAll("#penTabs .pen-tab").forEach(b => b.addEventListener("click", () => { penView = b.dataset.view; penRenderTable(); }));
+["penFrom", "penTo"].forEach(id => {
+  const el = document.getElementById(id);
+  if(el) el.addEventListener("change", renderPenaltyReport);
+});
+document.querySelectorAll("#penPresets .date-chip").forEach(btn => btn.addEventListener("click", () => {
+  const pr = tatPresetRange(btn.dataset.preset);
+  document.getElementById("penFrom").value = pr[0];
+  document.getElementById("penTo").value = pr[1];
+  renderPenaltyReport();
+}));
 const penSearchEl = document.getElementById("penSearch");
 if(penSearchEl) penSearchEl.addEventListener("input", penRenderTable);
 
@@ -2959,7 +3029,7 @@ function penAddDashboard(wb, a, generated){
   const box = penBox();
   let r = 1;
   penBanner(ws, r++, 8, "Charger Issue Analysis & Penalty Report — Management Dashboard", { size: 18, bold: true, color: "FFFFFFFF", fill: PEN_C.navy, height: 38 });
-  penBanner(ws, r++, 8, `4-Hour Resolution Rule  ·  Generated ${generated}  ·  Source: Main Tracker (read-only, never modified)`, { size: 10, italic: true, color: PEN_C.grey, fill: PEN_C.soft, height: 20 });
+  penBanner(ws, r++, 8, `4-Hour Resolution Rule  ·  ${a.rangeText ? "Issues reported " + a.rangeText : "All dates"}  ·  Generated ${generated}  ·  Source: Main Tracker (read-only, never modified)`, { size: 10, italic: true, color: PEN_C.grey, fill: PEN_C.soft, height: 20 });
   r++;
 
   const section = text => {
@@ -3056,6 +3126,7 @@ function penAddDashboard(wb, a, generated){
     ["Issue reasons", "Assigned by keyword matching on the original remark (rules are listed on the Reports page). Remarks that match no rule are 'Other / Needs Review'. Blank or resolution-only remarks use the charger status instead and are flagged."],
     ["Performance rating", "On-time % = within 4 h ÷ (within + more than 4 h): Good ≥ 90%, Fair 75–89.9%, Poor 50–74.9%, Critical < 50%. Chargers with no measurable case = Pending Verification."],
     ["Audit trail", "Every line carries 'Main Tracker Row #' (position in the sheet, header = row 1). The 'Main Tracker Data' sheet is a read-only copy of the source."],
+    ["Date filter", a.rangeText ? `Issues reported ${a.rangeText}. ${a.outOfRange} issue(s) outside the range and ${a.noDateExcluded} with a missing/unreadable reported date were left out. The 'Main Tracker Data' sheet is not filtered.` : "None — all dates included."],
     ["Blank rows ignored", a.blankRows],
     ["Exact duplicate rows (listed once)", a.duplicates.length ? a.duplicates.slice(0, 25).map(d => `row ${d.row} = row ${d.of} (${d.chargerId})`).join("; ") + (a.duplicates.length > 25 ? ` … and ${a.duplicates.length - 25} more` : "") : 0],
     ["Possible duplicates flagged", a.partialDupes],
@@ -3075,6 +3146,7 @@ function penAddDashboard(wb, a, generated){
 
 async function penBuildWorkbook(a){
   const generated = fmtNow();
+  const filt = a.rangeText ? `Date filter: issues reported ${a.rangeText}. ` : "";
   const wb = new ExcelJS.Workbook();
   wb.creator = "EV Charger Auto-Resolver"; wb.created = new Date();
   penAddDashboard(wb, a, generated);
@@ -3088,7 +3160,7 @@ async function penBuildWorkbook(a){
   });
   penAddTableSheet(wb, {
     name: "Main Tracker Data", title: "Main Tracker Data — Complete Source Data (read-only copy)", tab: "FF6B7C76",
-    note: `Exactly as loaded from the Main Tracker. ${a.blankRows} completely blank row(s) omitted; 'Main Tracker Row #' keeps the original row positions.`,
+    note: `Exactly as loaded from the Main Tracker (not affected by the date filter). ${a.blankRows} completely blank row(s) omitted; 'Main Tracker Row #' keeps the original row positions.`,
     headers: ["Main Tracker Row #"].concat(origHeaders.map((h, i) => h === "" ? `(blank column ${i + 1})` : h)),
     widths: [14].concat(origHeaders.map(() => 18)), rows: srcRows, left: []
   }, generated);
@@ -3099,18 +3171,18 @@ async function penBuildWorkbook(a){
     numFmts: PEN_ISSUE_FMTS, wrap: [3, 6, 7, 13, 14], left: [2, 8, 12], statusCol: 12, hoursCol: 11
   });
   penAddTableSheet(wb, { name: "Charger-Wise Analysis", title: "Charger-Wise Analysis — All Chargers", tab: "FF1F5F6B",
-    note: "Every charger in the Main Tracker, ranked by number of issues (ties share a rank). Average / total hours use only cases with a valid resolution time.",
+    note: filt + "Every charger in the Main Tracker, ranked by number of issues (ties share a rank). Average / total hours use only cases with a valid resolution time.",
     headers: PEN_CH_HEADERS, widths: PEN_CH_WIDTHS, rows: penChargerRows(a.chargers), numFmts: { 11: "0.00", 12: "0.00" }, wrap: [3, 5, 7], left: [2], perfCol: 14 }, generated);
   penAddTableSheet(wb, issueSpec("Detailed Issue Analysis", "Detailed Issue Analysis — Every Issue", "FF1F5F6B", a.records,
-    "Every unique issue record with its original remark, categorised reason and penalty decision. Exact duplicate rows are listed once (see Dashboard notes)."), generated);
+    filt + "Every unique issue record with its original remark, categorised reason and penalty decision. Exact duplicate rows are listed once (see Dashboard notes)."), generated);
   penAddTableSheet(wb, issueSpec("Penalty Sheet", "Penalty Sheet — Resolution Time More Than 4 Hours", "FFC0392B", by(r => r.status === "penalty"),
-    "Penalty Applicable: resolution time is strictly more than 4 hours."), generated);
+    filt + "Penalty Applicable: resolution time is strictly more than 4 hours."), generated);
   penAddTableSheet(wb, issueSpec("No Penalty Sheet", "No Penalty Sheet — Resolved Within 4 Hours", "FF1B9E64", by(r => r.status === "none"),
-    "No Penalty: resolution time is 4 hours or less (exactly 4 hours is treated as No Penalty)."), generated);
+    filt + "No Penalty: resolution time is 4 hours or less (exactly 4 hours is treated as No Penalty)."), generated);
   penAddTableSheet(wb, issueSpec("Missing Resolution Data", "Missing Resolution Data — Pending Verification", "FFC9820A", by(r => r.status === "pending"),
-    "Resolution time is missing, unreadable or invalid. Penalty is NOT calculated for these cases — they need verification."), generated);
+    filt + "Resolution time is missing, unreadable or invalid. Penalty is NOT calculated for these cases — they need verification."), generated);
   penAddTableSheet(wb, { name: "Repeated Issue Summary", title: "Repeated Issue Summary — Chargers with 2 or More Issues", tab: "FF7A5BA8",
-    note: "Chargers with recurring problems, ranked from most to fewest issues.",
+    note: filt + "Chargers with recurring problems, ranked from most to fewest issues.",
     headers: PEN_CH_HEADERS, widths: PEN_CH_WIDTHS, rows: penChargerRows(a.chargers.filter(c => c.total > 1)), numFmts: { 11: "0.00", 12: "0.00" }, wrap: [3, 5, 7], left: [2], perfCol: 14 }, generated);
   return wb.xlsx.writeBuffer();
 }
